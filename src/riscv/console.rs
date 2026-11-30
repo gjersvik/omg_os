@@ -1,6 +1,6 @@
 use core::fmt::Write;
 
-use crate::uart::Uart;
+use crate::riscv::uart::Uart;
 
 pub struct Console {
     uart: Uart,
