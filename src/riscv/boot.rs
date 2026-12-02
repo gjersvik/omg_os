@@ -1,6 +1,9 @@
 use core::arch::global_asm;
 
-use crate::riscv::{console::Console, qemu, uart::Uart};
+use crate::{
+    console::Console,
+    riscv::{qemu, uart::Uart},
+};
 
 // Sets up the globals and stack pointer.
 // This is the minimum for rust core.

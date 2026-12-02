@@ -1,5 +1,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use crate::console::PutAble;
+
 // The first address for the UART registers.
 const BASE: *mut u8 = 0x1000_0000 as *mut u8;
 
@@ -59,4 +61,10 @@ impl Uart {
 
     // Registers not used:
     // 0x06	MSR	Modem Status Register
+}
+
+impl PutAble for Uart {
+    fn put(&mut self, byte: u8) {
+        self.put(byte);
+    }
 }

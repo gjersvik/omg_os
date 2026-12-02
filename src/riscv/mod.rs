@@ -2,6 +2,5 @@
 //! And can't be unit tested.
 
 mod boot;
-mod console;
 mod qemu;
 mod uart;
