@@ -20,7 +20,7 @@ The stack is continues aria of virtual memory. Graded by two invalid Mega pages.
 * 0x3F FB00 0000 is mapped to memory.
 * 0x3F FA00 0000 is a trap page. Overflow.
 
-This mean the stack pointer is always. 0x3F FCFF FFFF
+This mean the stack pointer is always starts with 0x3F FA00 0000 the first invalid address.
 
 ## Physical memory.
 I am running on QEMU virt hardware. They have a simplistic device layout. This mean pycial memory is very simple. It control the first 2 GiB of address. Ram starts at 0x8000 0000 for however much i have asked for. 
