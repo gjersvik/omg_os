@@ -1,5 +1,7 @@
 #![no_std]
-#![no_main]
+#![cfg_attr(not(test), no_main)]
+
+mod console;
 
 #[cfg(target_arch = "riscv64")]
 mod riscv;
