@@ -56,3 +56,4 @@ For now its only notes. There if I want to create a blog or talk in the future.
 
 1. [Hello world is not that easy](./journey/hello_world.md)
 2. [Console and the mother of all bugs](./journey/the_bug.md)
+3. [One do not simply test kernels](./journey/testing.md)
