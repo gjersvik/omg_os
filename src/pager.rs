@@ -9,6 +9,7 @@ pub const fn gigabytes(gb: u64) -> u64 {
 }
 
 #[bitfield(u64)]
+#[derive(PartialEq, Eq)]
 struct PageLine {
     valid: bool,
     readable: bool,
@@ -48,6 +49,16 @@ impl PageLine {
     }
 }
 
+#[repr(align(4096))]
+#[repr(C)] // Should have been transparent but that dont work with align.
+struct PageTable(pub [PageLine; 512]);
+
+impl PageTable {
+    pub const fn all_invalid() -> PageTable {
+        PageTable([PageLine::new(); 512])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +72,18 @@ mod tests {
 
         assert_eq!(megabytes(1), mb);
         assert_eq!(gigabytes(1), gb);
+    }
+
+    #[test]
+    fn test_page_line_new_is_invalid() {
+        let invalid = PageLineBuilder::new_without_defaults()
+            .with_valid(false)
+            .with_accessed(true)
+            .with_dirty(true)
+            .build();
+
+        let under_test = PageLine::new();
+
+        assert_eq!(under_test, invalid)
     }
 }
