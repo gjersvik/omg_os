@@ -4,31 +4,35 @@ SECTIONS
 {
     . = 0x80000000;
 
+    .text.entry : {
+        KEEP(*(.text.entry))
+    }
+
+    .page_table : ALIGN(4096) {
+        ASSERT(. == 0x80001000, ".page_table not at 0x80001000 — .text.entry too long")
+        KEEP(*(.page_table))
+    }
+
     .text : {
-        KEEP(*(.text.entry))   /* _start goes first */
         *(.text .text.*)
     }
 
-    .rodata : {
-        . = ALIGN(8);
+    .rodata : ALIGN(8) {
         *(.rodata .rodata.*)
     }
 
-    .data : {
-        . = ALIGN(8);
-        _data_start = .;
+    .data : ALIGN(8) {
         *(.data .data.*)
-        _data_end = .;
     }
 
-    .bss : {
-        . = ALIGN(8);
-        _bss_start = .;
+    .bss : ALIGN(8){
         *(.bss .bss.*)
-        _bss_end = .;
     }
 
+    /* This temp stack will be removed soon. */
     . = ALIGN(16);
     . += 32768;  /* 32 KiB stack */
     _stack_top = .;
+
+    _kernel_end = ALIGN(2M);
 }
