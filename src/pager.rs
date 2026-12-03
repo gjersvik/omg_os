@@ -8,7 +8,9 @@ pub const fn gigabytes(gb: u64) -> u64 {
     gb * 1024 * 1024 * 1024
 }
 
-const GIGABYTE: u64 = 1024 * 1024 * 1024;
+pub const PAGE: u64 = 4096;
+pub const MEGA_PAGE: u64 = PAGE * 512;
+pub const GIGA_PAGE: u64 = MEGA_PAGE * 512;
 
 #[bitfield(u64)]
 #[derive(PartialEq, Eq)]
@@ -62,14 +64,38 @@ impl PageTable {
         PageTable([PageLine::new(); 512])
     }
 
-    pub const fn root_table() -> PageTable {
+    pub const fn root_table(code_table: u64) -> PageTable {
         // This is a table of Giga pages.
         // The first two is hardware.
 
         let mut page_table = PageTable::all_invalid();
 
+        // This is a table of Giga pages.
+        // The first two is hardware.
         page_table.0[0] = PageLine::leaf(0);
-        page_table.0[1] = PageLine::leaf(GIGABYTE);
+        page_table.0[1] = PageLine::leaf(GIGA_PAGE);
+
+        // The next page is the code page.
+        page_table.0[2] = PageLine::pointer(code_table);
+
+        page_table
+    }
+
+    /// Create an initial page table for the code section
+    ///
+    /// Start is the start of the page region.
+    /// Most likely 0x80000000
+    ///
+    pub const fn code_table(start: u64) -> PageTable {
+        // We don't know how big the code section is so we just identity map the first gig of ram.
+        // Later code can clean this up when we know where the code ends.
+
+        let mut page_table = PageTable::all_invalid();
+        let mut i = 0;
+        while i < 512 {
+            page_table.0[i] = PageLine::leaf(start + MEGA_PAGE * i as u64);
+            i += 1;
+        }
 
         page_table
     }
@@ -78,13 +104,19 @@ impl PageTable {
 #[repr(C)]
 pub struct Pager<const HARTS: usize> {
     root_pages: [PageTable; HARTS],
+    code: PageTable,
+    base_address: u64,
 }
 
 impl<const HARTS: usize> Pager<HARTS> {
     #[allow(dead_code)]
-    pub const fn new() -> Self {
+    pub const fn new(base_address: u64) -> Self {
+        let code = PageTable::code_table(GIGA_PAGE * 2);
+        let code_page_address = base_address + PAGE * HARTS as u64;
         Pager {
-            root_pages: [PageTable::root_table(); HARTS],
+            root_pages: [PageTable::root_table(code_page_address); HARTS],
+            code,
+            base_address,
         }
     }
 }
