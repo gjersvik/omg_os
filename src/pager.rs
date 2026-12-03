@@ -8,6 +8,8 @@ pub const fn gigabytes(gb: u64) -> u64 {
     gb * 1024 * 1024 * 1024
 }
 
+const GIGABYTE: u64 = 1024 * 1024 * 1024;
+
 #[bitfield(u64)]
 #[derive(PartialEq, Eq)]
 pub struct PageLine {
@@ -36,6 +38,7 @@ impl PageLine {
         PageLineBuilder::new()
             .with_valid(true)
             .with_writable(true)
+            .with_executable(true)
             .with_page_number(ppn)
             .build()
     }
@@ -58,6 +61,18 @@ impl PageTable {
     pub const fn all_invalid() -> PageTable {
         PageTable([PageLine::new(); 512])
     }
+
+    pub const fn root_table() -> PageTable {
+        // This is a table of Giga pages.
+        // The first two is hardware.
+
+        let mut page_table = PageTable::all_invalid();
+
+        page_table.0[0] = PageLine::leaf(0);
+        page_table.0[1] = PageLine::leaf(GIGABYTE);
+
+        page_table
+    }
 }
 
 #[repr(C)]
@@ -66,9 +81,10 @@ pub struct Pager<const HARTS: usize> {
 }
 
 impl<const HARTS: usize> Pager<HARTS> {
+    #[allow(dead_code)]
     pub const fn new() -> Self {
         Pager {
-            root_pages: [PageTable::all_invalid(); HARTS],
+            root_pages: [PageTable::root_table(); HARTS],
         }
     }
 }
