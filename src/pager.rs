@@ -10,7 +10,7 @@ pub const fn gigabytes(gb: u64) -> u64 {
 
 #[bitfield(u64)]
 #[derive(PartialEq, Eq)]
-struct PageLine {
+pub struct PageLine {
     valid: bool,
     readable: bool,
     writable: bool,
@@ -51,11 +51,25 @@ impl PageLine {
 
 #[repr(align(4096))]
 #[repr(C)] // Should have been transparent but that dont work with align.
-struct PageTable(pub [PageLine; 512]);
+#[derive(Debug, Clone, Copy)]
+pub struct PageTable(pub [PageLine; 512]);
 
 impl PageTable {
     pub const fn all_invalid() -> PageTable {
         PageTable([PageLine::new(); 512])
+    }
+}
+
+#[repr(C)]
+pub struct Pager<const HARTS: usize> {
+    root_pages: [PageTable; HARTS],
+}
+
+impl<const HARTS: usize> Pager<HARTS> {
+    pub const fn new() -> Self {
+        Pager {
+            root_pages: [PageTable::all_invalid(); HARTS],
+        }
     }
 }
 

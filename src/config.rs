@@ -22,4 +22,4 @@ pub const MAXIMUM_MEMORY: u64 = gigabytes(1);
 /// Need at lest one.
 ///
 /// Extra cores not found on the hardware waste about 8KiB of memory.
-pub const MAX_HARTS: u8 = 4;
+pub const MAX_HARTS: usize = 4;
