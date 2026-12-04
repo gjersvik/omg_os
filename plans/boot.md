@@ -28,9 +28,9 @@ Then execute `mret`.
 ### Proposed ASM:
 ```asm
 # 1. PMP: allow S-mode everything in DRAM
-li   t0, 0x80000000 >> 2
+li   t0, 0x3FFFFFFFFFFFFF
 csrw pmpaddr0, t0
-li   t1, 0xF
+li   t1, 0x1F
 csrw pmpcfg0, t1
 
 # 2. Enable MMU: point satp at your pre-built page table
