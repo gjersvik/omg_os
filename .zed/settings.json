@@ -8,7 +8,7 @@
       "initialization_options": {
         "cargo": {
           // Un comment to analyse RISC-V code but not tests.
-          //"target": "riscv64gc-unknown-none-elf"
+          "target": "riscv64gc-unknown-none-elf"
         }
       }
     }

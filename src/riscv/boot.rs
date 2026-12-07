@@ -2,7 +2,7 @@ use core::arch::global_asm;
 
 use crate::{
     console::Console,
-    riscv::{asm, qemu, uart::Uart},
+    riscv::{cpu::Cpu, qemu, uart::Uart},
 };
 
 // Sets up the globals and stack pointer.
@@ -38,10 +38,8 @@ global_asm!(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn start() -> ! {
-    unsafe {
-        // Make the all physical memory available to S mode.
-        asm::set_pmp(0x3FFFFFFFFFFFFF, 0x1F);
-    }
+    let cpu = Cpu::new();
+    cpu.disable_pmp();
 
     let uart = Uart::claim().unwrap();
     let mut console = Console::new(uart);
