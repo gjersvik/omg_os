@@ -1,27 +1,45 @@
-use core::fmt::Write;
+use core::{
+    fmt::Write,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use spin::Mutex;
 
 pub trait Inner {
     fn put(&mut self, byte: u8);
 }
 
-pub struct Qemu<PUT: Inner> {
-    put_able: PUT,
+pub struct Qemu<I: Inner> {
+    inner: Mutex<I>,
+    poison: AtomicBool,
 }
 
 impl<I: Inner> Qemu<I> {
-    pub const fn new(put_able: I) -> Qemu<I> {
-        Qemu { put_able }
-    }
-
-    pub fn print(&mut self, text: &str) {
-        for b in text.bytes() {
-            self.put_able.put(b);
+    pub const fn new(inner: I) -> Qemu<I> {
+        Qemu {
+            inner: Mutex::new(inner),
+            poison: AtomicBool::new(false),
         }
     }
 
-    pub fn println(&mut self, text: &str) {
-        self.print(text);
-        self.print("\r\n");
+    pub fn print(&self, text: &str) {
+        self.print_inner(&[text]);
+    }
+
+    pub fn println(&self, text: &str) {
+        self.print_inner(&[text, "\r\n"]);
+    }
+
+    fn print_inner(&self, texts: &[&str]) {
+        let mut inner = self.inner.lock();
+        for text in texts {
+            for b in text.bytes() {
+                if self.poison.load(Ordering::Acquire) {
+                    return;
+                }
+                inner.put(b);
+            }
+        }
     }
 }
 
@@ -47,7 +65,7 @@ mod tests {
     #[test]
     fn test_print_hello_world() {
         let mut put_able = Vec::new();
-        let mut console = Qemu::new(&mut put_able);
+        let console = Qemu::new(&mut put_able);
 
         console.print("Hello World!");
 
@@ -57,7 +75,7 @@ mod tests {
     #[test]
     fn test_println_hello_world() {
         let mut put_able = Vec::new();
-        let mut console = Qemu::new(&mut put_able);
+        let console = Qemu::new(&mut put_able);
 
         console.println("Hello World!");
 
