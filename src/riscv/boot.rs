@@ -1,7 +1,7 @@
 use core::arch::naked_asm;
 
 use crate::{
-    console::Console,
+    qemu::Qemu,
     riscv::{cpu::Cpu, qemu, uart::Uart},
 };
 
@@ -27,7 +27,7 @@ pub extern "C" fn start() -> ! {
     cpu.disable_pmp();
 
     let uart = Uart::claim().unwrap();
-    let mut console = Console::new(uart);
+    let mut console = Qemu::new(uart);
     console.println("Hello, world!");
 
     qemu::exit_normally()

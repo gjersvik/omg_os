@@ -2,8 +2,8 @@
 #![cfg_attr(not(test), no_main)]
 
 mod config;
-mod console;
 mod pager;
+mod qemu;
 
 #[cfg(target_arch = "riscv64")]
 mod riscv;
