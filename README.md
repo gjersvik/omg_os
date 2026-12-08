@@ -6,7 +6,7 @@ Warning this project will have some heavy works on my computer vibe. I dont know
 ## Project goals
 1. Have fun. 
 2. Learn about the boot process. What happen between power on and main.
-3. Unikernel that can run the tokio ecosystem.
+3. [Build a colorless rust Unikernel](./design.md).
 
 ## Setup developed environment.
 The normal `cargo run` uses the local target for the kernel add a k. So commands are:
@@ -49,11 +49,3 @@ Testing a kernel is weird. As there is outside environment for the test runner. 
 We might add a verification feature if it grows out of hand. 
 
 There are tools that let you do this. Using the debugger as the embedded runner. But none of them spoke to me.
-
-## The Journey 
-
-For now its only notes. There if I want to create a blog or talk in the future.
-
-1. [Hello world is not that easy](./journey/hello_world.md)
-2. [Console and the mother of all bugs](./journey/the_bug.md)
-3. [One do not simply test kernels](./journey/testing.md)
