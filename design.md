@@ -29,6 +29,17 @@ At the very end there is a task stack space allocation downwards. When the heap 
 All driver need for this level are static variables. And need to be tread safe. 
 
 ## Layer 2: Smol style executor.
+This is were color erasure magic happens.
+
+The executor run every runnable task in order in container with there own stack. A Task can stop in three ways: 
+
+1. Future returns pending the normal way. The container is reused. 
+2. `block()` is called the task is switched out. The registers are added to the stack. And the constiner/stack is saved to the task meta data. A new container is used on the next task. 
+3. An interrupt trigger timer/ user and the executor says its time to switch. Else do the same as block().
+
+Whenever a task with a stack is tried to start the current container is freed.
+
+I hope that interrupt handler can be smart and only task switch if there is good reason to. Let good tasks run. 
 
 ## Layer 3: Async hardware.
 
