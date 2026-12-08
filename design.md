@@ -34,7 +34,7 @@ This is were color erasure magic happens.
 The executor run every runnable task in order in container with there own stack. A Task can stop in three ways: 
 
 1. Future returns pending the normal way. The container is reused. 
-2. `block()` is called the task is switched out. The registers are added to the stack. And the constiner/stack is saved to the task meta data. A new container is used on the next task. 
+2. `block_on()` is called the task is switched out. The registers are added to the stack. And the constiner/stack is saved to the task meta data. A new container is used on the next task. 
 3. An interrupt trigger timer/ user and the executor says its time to switch. Else do the same as block().
 
 Whenever a task with a stack is tried to start the current container is freed.
@@ -42,7 +42,24 @@ Whenever a task with a stack is tried to start the current container is freed.
 I hope that interrupt handler can be smart and only task switch if there is good reason to. Let good tasks run. 
 
 ## Layer 3: Async hardware.
+Dont have that much opinion here yet. Here i will implement the low level driver in the most Omg OS way possible. Async.
+
+Most likely they will register callbacks that will run on the hardware HART when the relevant interrupt is trigger.
+
+The hardware HART interrupts will write to a buffer of some kind. 
+And the core itself will drain that buffer and go to sleep waiting for interrupts.
+Might use user interrupts for when async task need some code to run on the hardware core. (Setup interrupts) 
+
+Most of the processing will happen on the worker harts. The hardware HART only do the absolutely necessary.
 
 ## Layer 4: Lib C shim and Rust Std.
+Will impletion lib c functions as need by failed compilers. When linker fails on missing symbols. 
+
+Will use the drivers from Layer 3. And call `block_on` as needed to wait for results. 
+
+Treads are just task nothing special. They are just tasks that never call Pending only Ready. Something that just works. The executor just to the right thing. 
 
 ## Layer 5: Tokio and async-compat.
+Add it in but use it as little as possible as tokio is async runtime on a blocking emulation layer of async kernel. 
+
+Therefor i will mostly use the async-compat crate so that most futures are run as Omg tasks not Tokio tasks.
