@@ -1,40 +1,25 @@
-use core::arch::global_asm;
+use core::arch::naked_asm;
 
 use crate::{
     console::Console,
     riscv::{cpu::Cpu, qemu, uart::Uart},
 };
 
-// Sets up the globals and stack pointer.
-// This is the minimum for rust core.
-// Calls the start function.
-global_asm!(
-    r#"
-    .section .text.entry
-    .global _start
-    _start:
-        # create a norelax block
-        # this stops some optimizations
-        .option push
-        .option norelax
-
-        # Sets global pointer for faster global access.
-        la gp, __global_pointer$
-
-        # Give stack pointer an address so stack work.
-        la sp, _stack_top
-
-        # End the norelax block
-        .option pop
-
-        # Call the rust function below.
-        call start
-
-    # Defensive start will never return. But if do this loop catches it.
-    spin:
-        j spin
-    "#
-);
+/// The true start of the kernel.
+/// Setup stack pointer
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".text.entry")]
+#[unsafe(naked)]
+extern "C" fn _start() -> ! {
+    naked_asm!(
+        ".option push",
+        ".option norelax",
+        "la gp, __global_pointer$",
+        ".option pop",
+        "la sp, _stack_top",
+        "tail start"
+    )
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn start() -> ! {
