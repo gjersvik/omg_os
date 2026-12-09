@@ -32,5 +32,5 @@ pub extern "C" fn start() -> ! {
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    Qemu::new(RiscvQemu).quit()
+    Qemu::new(RiscvQemu).panic("\r\n KERNEL PANIC.")
 }

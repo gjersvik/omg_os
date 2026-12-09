@@ -39,6 +39,25 @@ impl<I: Inner> Qemu<I> {
         inner.exit(SUCCESS)
     }
 
+    pub fn panic(&self, error: &str) -> ! {
+        // Poison printing so panic can take over.
+        self.poison.store(true, Ordering::Release);
+        let mut inner = loop {
+            if let Some(inner) = self.inner.try_lock() {
+                break inner;
+            }
+
+            // If its locked force it open.
+            unsafe {
+                self.inner.force_unlock();
+            }
+        };
+        for b in error.bytes() {
+            inner.put(b);
+        }
+        inner.exit(FAILURE)
+    }
+
     fn print_inner(&self, texts: &[&str]) {
         let mut inner = self.inner.lock();
         for text in texts {
@@ -102,5 +121,38 @@ mod tests {
         let console = Qemu::new(&mut put_able);
 
         console.quit();
+    }
+
+    #[test]
+    #[should_panic(expected = "EXIT: 0x3333")]
+    fn test_panic() {
+        struct PanicInner {
+            bytes: Vec<u8>,
+        }
+
+        impl Inner for PanicInner {
+            fn put(&mut self, byte: u8) {
+                self.bytes.push(byte)
+            }
+
+            fn exit(&self, code: u32) -> ! {
+                assert_eq!(self.bytes, b"Test panic.");
+                panic!("EXIT: {:#X}", code)
+            }
+        }
+
+        let console = Qemu::new(PanicInner { bytes: Vec::new() });
+        console.panic("Test panic.");
+    }
+
+    #[test]
+    fn test_poison() {
+        let mut put_able = Vec::new();
+        let console = Qemu::new(&mut put_able);
+        console.print("Hello");
+        console.poison.store(true, Ordering::Release);
+        console.print(" World!");
+
+        assert_eq!(&put_able, b"Hello")
     }
 }
