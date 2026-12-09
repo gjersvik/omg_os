@@ -5,8 +5,12 @@ use core::{
 
 use spin::Mutex;
 
+const SUCCESS: u32 = 0x5555;
+const FAILURE: u32 = 0x3333;
+
 pub trait Inner {
     fn put(&mut self, byte: u8);
+    fn exit(&self, code: u32) -> !;
 }
 
 pub struct Qemu<I: Inner> {
@@ -28,6 +32,11 @@ impl<I: Inner> Qemu<I> {
 
     pub fn println(&self, text: &str) {
         self.print_inner(&[text, "\r\n"]);
+    }
+
+    pub fn quit(&self) -> ! {
+        let inner = self.inner.lock();
+        inner.exit(SUCCESS)
     }
 
     fn print_inner(&self, texts: &[&str]) {
@@ -60,6 +69,10 @@ mod tests {
         fn put(&mut self, byte: u8) {
             self.push(byte);
         }
+
+        fn exit(&self, code: u32) -> ! {
+            panic!("EXIT: {:#X}", code)
+        }
     }
 
     #[test]
@@ -80,5 +93,14 @@ mod tests {
         console.println("Hello World!");
 
         assert_eq!(&put_able, b"Hello World!\r\n")
+    }
+
+    #[test]
+    #[should_panic(expected = "EXIT: 0x5555")]
+    fn test_quit() {
+        let mut put_able = Vec::new();
+        let console = Qemu::new(&mut put_able);
+
+        console.quit();
     }
 }

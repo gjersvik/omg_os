@@ -5,4 +5,3 @@ mod boot;
 mod cpu;
 mod qemu;
 mod statics;
-mod uart;

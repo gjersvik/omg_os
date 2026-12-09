@@ -1,9 +1,7 @@
 use core::arch::naked_asm;
 
-use crate::{
-    qemu::Qemu,
-    riscv::{cpu::Cpu, qemu, uart::Uart},
-};
+use crate::riscv::qemu::RiscvQemu;
+use crate::{qemu::Qemu, riscv::cpu::Cpu};
 
 /// The true start of the kernel.
 /// Setup stack pointer
@@ -26,14 +24,13 @@ pub extern "C" fn start() -> ! {
     let cpu = Cpu::new();
     cpu.disable_pmp();
 
-    let uart = Uart::claim().unwrap();
-    let mut console = Qemu::new(uart);
+    let console = Qemu::new(RiscvQemu);
     console.println("Hello, world!");
 
-    qemu::exit_normally()
+    console.quit()
 }
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    qemu::exit_failure()
+    Qemu::new(RiscvQemu).quit()
 }
