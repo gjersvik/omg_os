@@ -71,7 +71,7 @@ impl<I: Inner> Qemu<I> {
     }
 }
 
-impl<PUT: Inner> Write for Qemu<PUT> {
+impl<PUT: Inner> Write for &Qemu<PUT> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         self.print(s);
         Ok(())

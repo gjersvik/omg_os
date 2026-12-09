@@ -1,4 +1,5 @@
 use core::arch::naked_asm;
+use core::fmt::Write;
 
 use crate::riscv::cpu::Cpu;
 use crate::riscv::statics::CONSOLE;
@@ -21,15 +22,21 @@ macro_rules! set_global_pointer {
 #[unsafe(link_section = ".text.entry")]
 #[unsafe(naked)]
 extern "C" fn _start() -> ! {
-    naked_asm!(set_global_pointer!(), "la sp, _stack_top", "tail start")
+    naked_asm!(
+        set_global_pointer!(),
+        "la sp, _stack_top",
+        "la a0, 0x1000",
+        "tail start"
+    )
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn start() -> ! {
+pub extern "C" fn start(from_boot: u64) -> ! {
     let cpu = Cpu::new();
     cpu.disable_pmp();
 
     CONSOLE.println("Hello, world!");
+    let _ = writeln!(&CONSOLE, "Value from boot: {:#X}", from_boot);
 
     CONSOLE.quit()
 }
