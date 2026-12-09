@@ -32,5 +32,5 @@ SECTIONS
         *(.bss .bss.*)
     }
 
-    _kernel_end = ALIGN(2M);
+    _kernel_end = ALIGN(4096);
 }

@@ -3,20 +3,25 @@ use core::arch::naked_asm;
 use crate::riscv::cpu::Cpu;
 use crate::riscv::statics::CONSOLE;
 
+/// Setup the global pointer.
+macro_rules! set_global_pointer {
+    () => {
+        concat!(
+            ".option push\n",
+            ".option norelax\n",
+            "la gp, __global_pointer$\n",
+            ".option pop\n",
+        )
+    };
+}
+
 /// The true start of the kernel.
 /// Setup stack pointer
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 #[unsafe(naked)]
 extern "C" fn _start() -> ! {
-    naked_asm!(
-        ".option push",
-        ".option norelax",
-        "la gp, __global_pointer$",
-        ".option pop",
-        "la sp, _stack_top",
-        "tail start"
-    )
+    naked_asm!(set_global_pointer!(), "la sp, _stack_top", "tail start")
 }
 
 #[unsafe(no_mangle)]
