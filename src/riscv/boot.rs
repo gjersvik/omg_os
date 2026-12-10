@@ -16,18 +16,19 @@ macro_rules! set_global_pointer {
     };
 }
 
+macro_rules! setup_stack {
+    () => {
+        concat!("csrr a0, mhartid\n", "la sp, _stack_top\n",)
+    };
+}
+
 /// The true start of the kernel.
 /// Setup stack pointer
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 #[unsafe(naked)]
 extern "C" fn _start() -> ! {
-    naked_asm!(
-        set_global_pointer!(),
-        "la sp, _stack_top",
-        "la a0, 0x1000",
-        "tail start"
-    )
+    naked_asm!(set_global_pointer!(), setup_stack!(), "tail start")
 }
 
 #[unsafe(no_mangle)]
