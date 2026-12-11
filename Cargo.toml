@@ -4,5 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bitfields = "3.2.4"
 spin = "0.12.3"

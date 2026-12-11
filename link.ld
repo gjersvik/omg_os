@@ -4,18 +4,8 @@ SECTIONS
 {
     . = 0x80000000;
 
-    .text.entry : {
-        KEEP(*(.text.entry))
-        ASSERT(. <=0x80000C00, "There is not enoght room fro a small 1kb m mode stack")
-
-    }
-
-    .page_table : ALIGN(4096) {
-        ASSERT(. == 0x80001000, ".page_table not at 0x80001000 — .text.entry too long")
-        KEEP(*(.page_table))
-    }
-
     .text : {
+        KEEP(*(.text.entry))
         *(.text .text.*)
     }
 
