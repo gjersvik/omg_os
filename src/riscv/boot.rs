@@ -2,7 +2,6 @@ use core::arch::naked_asm;
 use core::fmt::Write;
 
 use crate::config::STACK_SIZE;
-use crate::riscv::cpu::Cpu;
 use crate::riscv::statics::CONSOLE;
 
 /// Setup the global pointer.
@@ -48,9 +47,6 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn start(from_boot: u64) -> ! {
-    let cpu = Cpu::new();
-    cpu.disable_pmp();
-
     CONSOLE.println("Hello, world!");
     let _ = writeln!(&CONSOLE, "Value from boot: {:#X}", from_boot);
 

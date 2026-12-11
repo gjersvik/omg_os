@@ -2,6 +2,5 @@
 //! And can't be unit tested.
 
 mod boot;
-mod cpu;
 mod qemu;
 mod statics;
