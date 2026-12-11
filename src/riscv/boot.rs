@@ -1,8 +1,8 @@
 use core::arch::naked_asm;
-use core::fmt::Write;
 
 use crate::config::STACK_SIZE;
-use crate::riscv::statics::CONSOLE;
+use crate::println;
+use crate::riscv::statics::QEMU;
 
 /// Setup the global pointer.
 macro_rules! set_global_pointer {
@@ -47,21 +47,17 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn start(from_boot: u64) -> ! {
-    CONSOLE.println("Hello, world!");
-    let _ = writeln!(&CONSOLE, "Value from boot: {:#X}", from_boot);
+    println!("Hello, world!");
+    println!("Value from boot: {:#X}", from_boot);
 
     let end = &raw const _kernel_end as *const u8 as usize;
     let calculated = 0x80000000 + end + STACK_SIZE;
-    let _ = writeln!(
-        &CONSOLE,
-        "What i believe the value should be: {:#X}",
-        calculated
-    );
+    println!("What i believe the value should be: {:#X}", calculated);
 
-    CONSOLE.quit()
+    QEMU.quit()
 }
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    CONSOLE.panic("\r\n KERNEL PANIC.")
+    QEMU.panic("\r\n KERNEL PANIC.")
 }

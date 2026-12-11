@@ -1,9 +1,9 @@
 use core::{
-    fmt::Write,
+    fmt::{Error, Write},
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use spin::Mutex;
+use spin::{Mutex, MutexGuard};
 
 const SUCCESS: u32 = 0x5555;
 const FAILURE: u32 = 0x3333;
@@ -26,12 +26,11 @@ impl<I: Inner> Qemu<I> {
         }
     }
 
-    pub fn print(&self, text: &str) {
-        self.print_inner(&[text]);
-    }
-
-    pub fn println(&self, text: &str) {
-        self.print_inner(&[text, "\r\n"]);
+    pub fn borrow_console(&self) -> Console<'_, I> {
+        Console {
+            inner: self.inner.lock(),
+            poison: &self.poison,
+        }
     }
 
     pub fn quit(&self) -> ! {
@@ -57,23 +56,21 @@ impl<I: Inner> Qemu<I> {
         }
         inner.exit(FAILURE)
     }
-
-    fn print_inner(&self, texts: &[&str]) {
-        let mut inner = self.inner.lock();
-        for text in texts {
-            for b in text.bytes() {
-                if self.poison.load(Ordering::Acquire) {
-                    return;
-                }
-                inner.put(b);
-            }
-        }
-    }
 }
 
-impl<PUT: Inner> Write for &Qemu<PUT> {
+pub struct Console<'a, I: Inner> {
+    inner: MutexGuard<'a, I>,
+    poison: &'a AtomicBool,
+}
+
+impl<'a, I: Inner> Write for Console<'a, I> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        self.print(s);
+        for b in s.bytes() {
+            if self.poison.load(Ordering::Acquire) {
+                return Err(Error);
+            }
+            self.inner.put(b);
+        }
         Ok(())
     }
 }
@@ -97,21 +94,11 @@ mod tests {
     #[test]
     fn test_print_hello_world() {
         let mut put_able = Vec::new();
-        let console = Qemu::new(&mut put_able);
+        let qemu = Qemu::new(&mut put_able);
 
-        console.print("Hello World!");
+        qemu.borrow_console().write_str("Hello World!").unwrap();
 
         assert_eq!(&put_able, b"Hello World!")
-    }
-
-    #[test]
-    fn test_println_hello_world() {
-        let mut put_able = Vec::new();
-        let console = Qemu::new(&mut put_able);
-
-        console.println("Hello World!");
-
-        assert_eq!(&put_able, b"Hello World!\r\n")
     }
 
     #[test]
@@ -148,10 +135,12 @@ mod tests {
     #[test]
     fn test_poison() {
         let mut put_able = Vec::new();
-        let console = Qemu::new(&mut put_able);
-        console.print("Hello");
-        console.poison.store(true, Ordering::Release);
-        console.print(" World!");
+        let qemu = Qemu::new(&mut put_able);
+        let mut console = qemu.borrow_console();
+        console.write_str("Hello").unwrap();
+        qemu.poison.store(true, Ordering::Release);
+        console.write_str(" World!").unwrap_err();
+        drop(console);
 
         assert_eq!(&put_able, b"Hello")
     }
