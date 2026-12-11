@@ -18,17 +18,17 @@ macro_rules! set_global_pointer {
 }
 
 /// Setup the per hart stack
-/// Uses kernel_end and stack_size
+/// Need to supply stack_size
 macro_rules! setup_stack {
     () => {
         concat!(
             "csrr t0, mhartid\n",    // Get hart id.
             "addi   t0, t0, 1\n",    // Add one to it because we want the end.
-            "la t1, {stack_size}\n", // Add configured stack size to t1.
-            "mul t0, t0, t1\n",      // Multiply by configured stack size.
-            "la t1, _kernel_end\n",  // Get _kernel_end from linker.
-            "add a0, t1, t0\n",      // Add the relative address to the kernel end.
-            "la sp, _stack_top\n",   // Stile use the old pointer.
+            "li t1, {stack_size}\n", // Add configured stack size to t1.
+            "mul t0, t0, t1\n",      // Stack size with hart id + 1 to get relative address of stack
+            "la t1, _kernel_end\n",  // Get _kernel_end from linker as base.
+            "add sp, t1, t0\n",      // Add set stack pointer to the absolute address.
+            "mv a0, sp\n",           // Give the value to rust so it can be printed.
         )
     };
 }
@@ -42,6 +42,10 @@ extern "C" fn _start() -> ! {
     naked_asm!(set_global_pointer!(), setup_stack!(), "tail start", stack_size = const STACK_SIZE)
 }
 
+unsafe extern "C" {
+    static mut _kernel_end: u8;
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn start(from_boot: u64) -> ! {
     let cpu = Cpu::new();
@@ -49,6 +53,14 @@ pub extern "C" fn start(from_boot: u64) -> ! {
 
     CONSOLE.println("Hello, world!");
     let _ = writeln!(&CONSOLE, "Value from boot: {:#X}", from_boot);
+
+    let end = &raw const _kernel_end as *const u8 as usize;
+    let calculated = 0x80000000 + end + STACK_SIZE;
+    let _ = writeln!(
+        &CONSOLE,
+        "What i believe the value should be: {:#X}",
+        calculated
+    );
 
     CONSOLE.quit()
 }

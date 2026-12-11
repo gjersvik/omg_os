@@ -11,7 +11,6 @@ SECTIONS
     }
 
     .page_table : ALIGN(4096) {
-        _stack_top = .; # Put the M Mode stack at in the end of the boot reagion.
         ASSERT(. == 0x80001000, ".page_table not at 0x80001000 — .text.entry too long")
         KEEP(*(.page_table))
     }
