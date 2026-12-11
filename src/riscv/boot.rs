@@ -47,16 +47,17 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn start(hart_id: usize, stack_address: usize) -> ! {
-    println!("Heart({}): Hello, world!", hart_id);
+    println!("Hart({}): Hello, world!", hart_id);
 
     let end = &raw const _kernel_end as *const u8 as usize;
     let calculated = end + STACK_SIZE * (hart_id + 1);
     println!(
-        "Heart({}): Stack address {:#X} it should be {:#X} ",
+        "Hart({}): Stack address {:#X} it should be {:#X} ",
         hart_id, stack_address, calculated
     );
 
-    QEMU.quit()
+    // Only the first core quits. Rest wait.
+    if hart_id == 0 { QEMU.quit() } else { loop {} }
 }
 
 #[panic_handler]

@@ -4,5 +4,5 @@ kbuild = "build --target riscv64gc-unknown-none-elf"
 kcheck = "check --target riscv64gc-unknown-none-elf"
 
 [target.riscv64gc-unknown-none-elf]
-runner = "qemu-system-riscv64 -machine virt -smp 2 -s -m 256M -nographic -bios none --kernel "
+runner = "qemu-system-riscv64 -machine virt -smp 4 -s -m 256M -nographic -bios none --kernel "
 rustflags = ["-C", "link-arg=-Tlink.ld"]
