@@ -21,13 +21,13 @@ macro_rules! set_global_pointer {
 macro_rules! setup_stack {
     () => {
         concat!(
-            "csrr t0, mhartid\n",    // Get hart id.
-            "addi   t0, t0, 1\n",    // Add one to it because we want the end.
+            "csrr a0, mhartid\n",    // Get hart id.
+            "addi   t0, a0, 1\n",    // Add one to it because we want the end.
             "li t1, {stack_size}\n", // Add configured stack size to t1.
             "mul t0, t0, t1\n",      // Stack size with hart id + 1 to get relative address of stack
             "la t1, _kernel_end\n",  // Get _kernel_end from linker as base.
             "add sp, t1, t0\n",      // Add set stack pointer to the absolute address.
-            "mv a0, sp\n",           // Give the value to rust so it can be printed.
+            "mv a1, sp\n",           // Give the value to rust so it can be printed.
         )
     };
 }
@@ -46,13 +46,15 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn start(from_boot: u64) -> ! {
-    println!("Hello, world!");
-    println!("Value from boot: {:#X}", from_boot);
+pub extern "C" fn start(hart_id: usize, stack_address: usize) -> ! {
+    println!("Heart({}): Hello, world!", hart_id);
 
     let end = &raw const _kernel_end as *const u8 as usize;
-    let calculated = 0x80000000 + end + STACK_SIZE;
-    println!("What i believe the value should be: {:#X}", calculated);
+    let calculated = end + STACK_SIZE * (hart_id + 1);
+    println!(
+        "Heart({}): Stack address {:#X} it should be {:#X} ",
+        hart_id, stack_address, calculated
+    );
 
     QEMU.quit()
 }
