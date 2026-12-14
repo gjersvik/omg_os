@@ -1,6 +1,14 @@
+use core::alloc::Layout;
 use core::arch::naked_asm;
+use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::config::STACK_SIZE;
+use alloc::vec;
+use talc::TalcLock;
+use talc::base::Talc;
+use talc::base::binning::Binning;
+use talc::source::Source;
+
+use crate::config::{HARTS, STACK_SIZE};
 use crate::println;
 use crate::riscv::statics::QEMU;
 
@@ -57,10 +65,38 @@ pub extern "C" fn start(hart_id: usize, stack_address: usize) -> ! {
     );
 
     // Only the first core quits. Rest wait.
-    if hart_id == 0 { QEMU.quit() } else { loop {} }
+    if hart_id == 0 {
+        let heep_test = vec![1, 2, 3];
+        println!("Hart({}): The stack is alive: {:?} ", hart_id, heep_test);
+
+        QEMU.quit()
+    } else {
+        loop {}
+    }
 }
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
     QEMU.panic("\r\n KERNEL PANIC.")
 }
+
+#[derive(Debug)]
+struct KernelSource;
+static HEAP_INIT: AtomicBool = AtomicBool::new(false);
+
+unsafe impl Source for KernelSource {
+    fn acquire<B: Binning>(talc: &mut Talc<Self, B>, _layout: Layout) -> Result<(), ()> {
+        if HEAP_INIT.swap(true, Ordering::SeqCst) {
+            return Err(());
+        }
+
+        let kernel_end = &raw const _kernel_end as *const u8 as usize;
+        let heap_start = kernel_end + STACK_SIZE * (HARTS + 1);
+        unsafe { talc.claim(heap_start as *mut u8, 2 * 1024 + 2024) };
+
+        Ok(())
+    }
+}
+
+#[global_allocator]
+static TALC: TalcLock<spin::Mutex<()>, KernelSource> = TalcLock::new(KernelSource);
