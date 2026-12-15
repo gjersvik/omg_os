@@ -11,6 +11,7 @@ use talc::source::Source;
 use crate::config::{HARTS, STACK_SIZE};
 use crate::println;
 use crate::riscv::statics::QEMU;
+use crate::riscv::trap::_trap;
 
 /// Setup the global pointer.
 macro_rules! set_global_pointer {
@@ -40,21 +41,39 @@ macro_rules! setup_stack {
     };
 }
 
+/// Setup the trap pointer
+/// Need to supply trap_handler symbol
+macro_rules! setup_trap {
+    () => {
+        concat!(
+            "la t0, {trap_handler}\n", // Get trap handler
+            "csrw mtvec, t0\n"         // Sets the trap as catch all.
+        )
+    };
+}
+
 /// The true start of the kernel.
 /// Setup stack pointer
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 #[unsafe(naked)]
 extern "C" fn _start() -> ! {
-    naked_asm!(set_global_pointer!(), setup_stack!(), "tail start", stack_size = const STACK_SIZE)
+    naked_asm!(
+        set_global_pointer!(),
+        setup_stack!(),
+        setup_trap!(),
+        "tail {start}",
+        stack_size = const STACK_SIZE,
+        start = sym start,
+        trap_handler = sym _trap
+    )
 }
 
 unsafe extern "C" {
     static mut _kernel_end: u8;
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn start(hart_id: usize, stack_address: usize) -> ! {
+pub fn start(hart_id: usize, stack_address: usize) -> ! {
     println!("Hart({}): Hello, world!", hart_id);
 
     let end = &raw const _kernel_end as *const u8 as usize;

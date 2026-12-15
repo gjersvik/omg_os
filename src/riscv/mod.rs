@@ -4,3 +4,4 @@
 mod boot;
 mod qemu;
 mod statics;
+mod trap;
