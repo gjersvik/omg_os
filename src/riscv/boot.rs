@@ -1,5 +1,6 @@
 use core::alloc::Layout;
 use core::arch::naked_asm;
+use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use alloc::vec;
@@ -95,8 +96,20 @@ pub fn start(hart_id: usize, stack_address: usize) -> ! {
 }
 
 #[panic_handler]
-fn panic(_info: &core::panic::PanicInfo) -> ! {
-    QEMU.panic("\r\n KERNEL PANIC.")
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    let mut will = QEMU.panic();
+    let _ = writeln!(will, "\n RUST PANIC!");
+    let _ = writeln!(will, "panicked: {}", info.message());
+    if let Some(location) = info.location() {
+        let _ = writeln!(
+            will,
+            "panic occurred in file '{}' at line {}",
+            location.file(),
+            location.line(),
+        );
+    }
+
+    will.die()
 }
 
 #[derive(Debug)]

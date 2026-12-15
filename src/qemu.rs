@@ -38,10 +38,10 @@ impl<I: Inner> Qemu<I> {
         inner.exit(SUCCESS)
     }
 
-    pub fn panic(&self, error: &str) -> ! {
+    pub fn panic(&self) -> Will<'_, I> {
         // Poison printing so panic can take over.
         self.poison.store(true, Ordering::Release);
-        let mut inner = loop {
+        let inner = loop {
             if let Some(inner) = self.inner.try_lock() {
                 break inner;
             }
@@ -51,10 +51,7 @@ impl<I: Inner> Qemu<I> {
                 self.inner.force_unlock();
             }
         };
-        for b in error.bytes() {
-            inner.put(b);
-        }
-        inner.exit(FAILURE)
+        Will { inner }
     }
 }
 
@@ -72,6 +69,25 @@ impl<'a, I: Inner> Write for Console<'a, I> {
             self.inner.put(b);
         }
         Ok(())
+    }
+}
+
+pub struct Will<'a, I: Inner> {
+    inner: MutexGuard<'a, I>,
+}
+
+impl<'a, I: Inner> Write for Will<'a, I> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for b in s.bytes() {
+            self.inner.put(b);
+        }
+        Ok(())
+    }
+}
+
+impl<'a, I: Inner> Will<'a, I> {
+    pub fn die(self) -> ! {
+        self.inner.exit(FAILURE)
     }
 }
 
@@ -129,7 +145,9 @@ mod tests {
         }
 
         let console = Qemu::new(PanicInner { bytes: Vec::new() });
-        console.panic("Test panic.");
+        let mut will = console.panic();
+        write!(will, "Test panic.").unwrap();
+        will.die()
     }
 
     #[test]
