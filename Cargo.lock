@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "omg_os"
+name = "omg_os_kernel"
 version = "0.1.0"
 dependencies = [
  "spin",

@@ -1,0 +1,8 @@
+[package]
+name = "omg_os_kernel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+spin = "0.12.3"
+talc = "5.2.0"
