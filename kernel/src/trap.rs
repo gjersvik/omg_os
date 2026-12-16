@@ -1,7 +1,7 @@
 use core::arch::{asm, naked_asm};
 use core::fmt::Write;
 
-use crate::riscv::statics::QEMU;
+use crate::statics::QEMU;
 
 #[unsafe(naked)]
 pub extern "C" fn _trap() {

@@ -1,5 +1,5 @@
-use crate::qemu::Qemu;
-use crate::riscv::qemu::RiscvQemu;
+use crate::qemu::RiscvQemu;
+use omg_os_core::qemu::Qemu;
 
 pub static QEMU: Qemu<RiscvQemu> = Qemu::new(RiscvQemu);
 
@@ -7,7 +7,7 @@ pub static QEMU: Qemu<RiscvQemu> = Qemu::new(RiscvQemu);
 macro_rules! print {
     ($($arg:tt)*) => {{
         use core::fmt::Write;
-        $crate::riscv::statics::QEMU.borrow_console().write_fmt(format_args!($($arg)*)).unwrap();
+        $crate::statics::QEMU.borrow_console().write_fmt(format_args!($($arg)*)).unwrap();
     }};
 }
 
