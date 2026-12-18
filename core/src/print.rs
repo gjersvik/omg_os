@@ -22,3 +22,44 @@ macro_rules! println {
 pub fn set_writer(writer: Writer) {
     WRITER.call_once(|| writer);
 }
+
+#[cfg(test)]
+mod tests {
+    use core::fmt::Write;
+    use std::sync::Mutex;
+
+    use super::*;
+
+    static TEST_WRITER: Mutex<String> = Mutex::new(String::new());
+
+    fn writer(args: Arguments<'_>) {
+        let mut str = TEST_WRITER.lock().unwrap();
+        str.write_fmt(args).unwrap();
+    }
+
+    static INIT: Once = Once::new();
+
+    fn setup() {
+        INIT.call_once(|| {
+            set_writer(writer);
+        });
+        TEST_WRITER.lock().unwrap().clear();
+    }
+
+    #[test]
+    fn test_print_hello_world() {
+        setup();
+
+        print!("Hello World!");
+
+        assert_eq!(TEST_WRITER.lock().unwrap().as_str(), "Hello World!")
+    }
+
+    #[test]
+    fn test_println_hello_world() {
+        setup();
+
+        println!("Hello World!");
+        assert_eq!(TEST_WRITER.lock().unwrap().as_str(), "Hello World!\n")
+    }
+}
