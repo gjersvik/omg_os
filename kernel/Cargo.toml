@@ -3,6 +3,11 @@ name = "omg_os_kernel"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "omg_os_kernel"
+test = false
+bench = false
+
 [dependencies]
 spin = "0.12.3"
 talc = "5.2.0"

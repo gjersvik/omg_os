@@ -34,6 +34,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "omg_os_sim"
+version = "0.1.0"
+dependencies = [
+ "omg_os_core",
+]
+
+[[package]]
 name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

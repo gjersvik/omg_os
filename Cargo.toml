@@ -1,3 +1,4 @@
 [workspace]
-members = ["kernel", "core"]
+members = ["kernel", "core", "sim"]
+default-members = ["core", "sim"]
 resolver = "3"

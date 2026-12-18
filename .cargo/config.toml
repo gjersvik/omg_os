@@ -1,7 +1,7 @@
 [alias]
-krun = "run --target riscv64gc-unknown-none-elf"
-kbuild = "build --target riscv64gc-unknown-none-elf"
-kcheck = "check --target riscv64gc-unknown-none-elf"
+krun = "run -p omg_os_kernel --target riscv64gc-unknown-none-elf"
+kbuild = "build -p omg_os_kernel --target riscv64gc-unknown-none-elf"
+kcheck = "check -p omg_os_kernel --target riscv64gc-unknown-none-elf"
 
 [target.riscv64gc-unknown-none-elf]
 runner = "qemu-system-riscv64 -machine virt -smp 4 -s -m 256M -nographic -bios none --kernel "
