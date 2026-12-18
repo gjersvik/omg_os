@@ -6,15 +6,9 @@ pub mod config;
 pub mod print;
 pub mod qemu;
 
+pub use print::set_writer;
+
 /// Start of app code.
 pub fn main() {
     println!("Hello world!");
-}
-
-pub fn halt() -> ! {
-    unimplemented!()
-}
-
-pub fn kernel_panic(_message: &str) -> ! {
-    unimplemented!()
 }
