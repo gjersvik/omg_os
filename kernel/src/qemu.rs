@@ -1,7 +1,7 @@
 //! This module contains QEMU specific hardware and capabilities.
 //! That dont really make sense in real hardware
 
-use omg_os_core::qemu::Inner;
+use omg_os_core::kernel::qemu::Inner;
 
 /// The memory address of the SiFive test hardware.
 const SIFIVE_TEST: *mut u32 = 0x100000 as *mut u32;

@@ -9,7 +9,7 @@ pub static WRITER: Once<Writer> = Once::new();
 #[macro_export]
 macro_rules! print {
     ($($arg:tt)*) => {{
-        $crate::print::WRITER.wait()(format_args!($($arg)*));
+        $crate::api::print::WRITER.wait()(format_args!($($arg)*));
     }};
 }
 

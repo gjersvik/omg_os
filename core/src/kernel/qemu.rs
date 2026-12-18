@@ -1,9 +1,10 @@
 use core::{
-    fmt::{Error, Write},
+    fmt::{Arguments, Error, Write},
+    ops::DerefMut,
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use spin::{Mutex, MutexGuard};
+use spin::Mutex;
 
 const SUCCESS: u32 = 0x5555;
 const FAILURE: u32 = 0x3333;
@@ -26,11 +27,13 @@ impl<I: Inner> Qemu<I> {
         }
     }
 
-    pub fn borrow_console(&self) -> Console<'_, I> {
-        Console {
-            inner: self.inner.lock(),
+    pub fn print_args(&self, args: Arguments<'_>) {
+        let mut inner = self.inner.lock();
+        let _ = Console {
+            inner: inner.deref_mut(),
             poison: &self.poison,
         }
+        .write_fmt(args);
     }
 
     pub fn quit(&self) -> ! {
@@ -38,10 +41,10 @@ impl<I: Inner> Qemu<I> {
         inner.exit(SUCCESS)
     }
 
-    pub fn panic(&self) -> Will<'_, I> {
+    pub fn panic(&self, args: Arguments<'_>) -> ! {
         // Poison printing so panic can take over.
         self.poison.store(true, Ordering::Release);
-        let inner = loop {
+        let mut inner = loop {
             if let Some(inner) = self.inner.try_lock() {
                 break inner;
             }
@@ -51,12 +54,16 @@ impl<I: Inner> Qemu<I> {
                 self.inner.force_unlock();
             }
         };
-        Will { inner }
+        let _ = Will {
+            inner: inner.deref_mut(),
+        }
+        .write_fmt(args);
+        inner.exit(FAILURE)
     }
 }
 
-pub struct Console<'a, I: Inner> {
-    inner: MutexGuard<'a, I>,
+struct Console<'a, I: Inner> {
+    inner: &'a mut I,
     poison: &'a AtomicBool,
 }
 
@@ -72,8 +79,8 @@ impl<'a, I: Inner> Write for Console<'a, I> {
     }
 }
 
-pub struct Will<'a, I: Inner> {
-    inner: MutexGuard<'a, I>,
+struct Will<'a, I: Inner> {
+    inner: &'a mut I,
 }
 
 impl<'a, I: Inner> Write for Will<'a, I> {
@@ -82,12 +89,6 @@ impl<'a, I: Inner> Write for Will<'a, I> {
             self.inner.put(b);
         }
         Ok(())
-    }
-}
-
-impl<'a, I: Inner> Will<'a, I> {
-    pub fn die(self) -> ! {
-        self.inner.exit(FAILURE)
     }
 }
 
@@ -112,7 +113,7 @@ mod tests {
         let mut put_able = Vec::new();
         let qemu = Qemu::new(&mut put_able);
 
-        qemu.borrow_console().write_str("Hello World!").unwrap();
+        qemu.print_args(format_args!("Hello World!"));
 
         assert_eq!(&put_able, b"Hello World!")
     }
@@ -145,20 +146,17 @@ mod tests {
         }
 
         let console = Qemu::new(PanicInner { bytes: Vec::new() });
-        let mut will = console.panic();
-        write!(will, "Test panic.").unwrap();
-        will.die()
+        console.panic(format_args!("Test panic."))
     }
 
     #[test]
     fn test_poison() {
         let mut put_able = Vec::new();
         let qemu = Qemu::new(&mut put_able);
-        let mut console = qemu.borrow_console();
-        console.write_str("Hello").unwrap();
+        qemu.print_args(format_args!("Hello"));
         qemu.poison.store(true, Ordering::Release);
-        console.write_str(" World!").unwrap_err();
-        drop(console);
+        qemu.print_args(format_args!(" World!"));
+        drop(qemu);
 
         assert_eq!(&put_able, b"Hello")
     }

@@ -1,5 +1,4 @@
 use core::arch::{asm, naked_asm};
-use core::fmt::Write;
 
 use crate::statics::QEMU;
 
@@ -19,13 +18,10 @@ fn trap_panic() -> ! {
     let mtval: usize;
     unsafe { asm!("csrr {}, mtval", out(reg) mtval) };
 
-    let mut will = QEMU.panic();
-    let _ = write!(will, "\n KERNEL PANIC\n");
-    let _ = writeln!(will, "Unhandled cpu trap.");
-    let _ = writeln!(
-        will,
-        "Hart: {hart_id:#X}, Cause: {mcause:#X}, Value: {mtval:#X}"
-    );
-
-    will.die()
+    QEMU.panic(format_args!(
+        "\n\
+        KERNEL PANIC\n\
+        Unhandled cpu trap.\n\
+        Hart: {hart_id:#X}, Cause: {mcause:#X}, Value: {mtval:#X}\n"
+    ))
 }

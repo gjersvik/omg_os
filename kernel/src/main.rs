@@ -8,10 +8,11 @@ mod trap;
 
 use core::alloc::Layout;
 use core::arch::naked_asm;
-use core::fmt::Write;
+use core::fmt::{Arguments, Write};
+use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use alloc::vec;
+use omg_os_core::{api, main, println};
 use talc::TalcLock;
 use talc::base::Talc;
 use talc::base::binning::Binning;
@@ -44,7 +45,6 @@ macro_rules! setup_stack {
             "mul t0, t0, t1\n",      // Stack size with hart id + 1 to get relative address of stack
             "la t1, _kernel_end\n",  // Get _kernel_end from linker as base.
             "add sp, t1, t0\n",      // Add set stack pointer to the absolute address.
-            "mv a1, sp\n",           // Give the value to rust so it can be printed.
         )
     };
 }
@@ -81,42 +81,48 @@ unsafe extern "C" {
     static mut _kernel_end: u8;
 }
 
-pub fn start(hart_id: usize, stack_address: usize) -> ! {
-    println!("Hart({}): Hello, world!", hart_id);
-
-    let end = &raw const _kernel_end as *const u8 as usize;
-    let calculated = end + STACK_SIZE * (hart_id + 1);
-    println!(
-        "Hart({}): Stack address {:#X} it should be {:#X} ",
-        hart_id, stack_address, calculated
-    );
-
-    // Only the first core quits. Rest wait.
+pub fn start(hart_id: usize) -> ! {
     if hart_id == 0 {
-        let heep_test = vec![1, 2, 3];
-        println!("Hart({}): The stack is alive: {:?} ", hart_id, heep_test);
-
-        QEMU.quit()
+        hardware_start()
     } else {
-        loop {}
+        worker_start(hart_id)
     }
+}
+
+fn hardware_start() -> ! {
+    api::set_writer(writer);
+
+    main();
+
+    QEMU.quit()
+}
+
+fn worker_start(hart_id: usize) -> ! {
+    println!("Hart({}): No worker just spin for now.", hart_id);
+    loop {
+        spin_loop();
+    }
+}
+
+fn writer(args: Arguments<'_>) {
+    QEMU.print_args(args);
 }
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    let mut will = QEMU.panic();
-    let _ = writeln!(will, "\n RUST PANIC!");
-    let _ = writeln!(will, "panicked: {}", info.message());
-    if let Some(location) = info.location() {
-        let _ = writeln!(
-            will,
-            "panic occurred in file '{}' at line {}",
-            location.file(),
-            location.line(),
-        );
-    }
+    let location = if let Some(location) = info.location() {
+        format_args!("in file '{}' at line {}", location.file(), location.line(),)
+    } else {
+        format_args!("")
+    };
 
-    will.die()
+    QEMU.panic(format_args!(
+        "\n\
+        RUST PANIC!\n\
+        panicked: {} {}\n",
+        info.message(),
+        location
+    ))
 }
 
 #[derive(Debug)]

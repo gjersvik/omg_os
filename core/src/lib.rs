@@ -2,13 +2,17 @@
 
 extern crate alloc;
 
+pub mod api;
 pub mod config;
-pub mod print;
-pub mod qemu;
+pub mod kernel;
 
-pub use print::set_writer;
+use alloc::vec;
 
 /// Start of app code.
 pub fn main() {
     println!("Hello world!");
+
+    let vec = vec![1, 2, 3];
+
+    println!("Heap works: {vec:?}");
 }
