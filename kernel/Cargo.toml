@@ -11,4 +11,7 @@ bench = false
 [dependencies]
 spin = "0.12.3"
 talc = "5.2.0"
+async-channel = { version = "2.5.0", default-features = false }
+async-task = { version = "4.8.0", default-features = false }
+
 omg_os_core = { path = "../core"}

@@ -3,12 +3,13 @@
 extern crate alloc;
 
 mod qemu;
+mod scheduler;
 mod statics;
 mod trap;
 
 use core::alloc::Layout;
 use core::arch::naked_asm;
-use core::fmt::{Arguments, Write};
+use core::fmt::Arguments;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
