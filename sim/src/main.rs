@@ -11,9 +11,7 @@ fn main() {
     omg_os_core::api::set_writer(writer);
     setup_tasks();
 
-    let task = omg_os_core::api::spawn(async {
-        omg_os_core::main();
-    });
+    let task = omg_os_core::api::spawn(omg_os_core::main());
 
     futures::executor::block_on(task);
 }

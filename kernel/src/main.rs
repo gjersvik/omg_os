@@ -99,7 +99,7 @@ fn hardware_start() -> ! {
     task::setup_tasks();
     println!("Spawning enabled");
 
-    let task = api::spawn(async { main() });
+    let task = api::spawn(main());
 
     while task.is_finished() == false {
         spin_loop();

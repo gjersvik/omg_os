@@ -9,7 +9,7 @@ pub mod kernel;
 use alloc::vec;
 
 /// Start of app code.
-pub fn main() {
+pub async fn main() {
     println!("Hello world!");
 
     let vec = vec![1, 2, 3];
