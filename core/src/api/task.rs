@@ -2,7 +2,7 @@ use async_task::{Builder, Runnable, Task};
 
 use spin::Once;
 
-pub static METADATA_FACTORY: Once<fn() -> Metadata> = Once::new();
+static METADATA_FACTORY: Once<fn() -> Metadata> = Once::new();
 
 pub fn set_metadata_factory(factory: fn() -> Metadata) {
     METADATA_FACTORY.call_once(|| factory);

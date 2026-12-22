@@ -6,6 +6,7 @@
   "lsp": {
     "rust-analyzer": {
       "initialization_options": {
+        "check": {"workspace": false},
         "cargo": {
           // Un comment to analyse RISC-V code but not tests.
           // "target": "riscv64gc-unknown-none-elf"
