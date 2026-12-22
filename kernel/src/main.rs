@@ -19,7 +19,7 @@ use talc::base::Talc;
 use talc::base::binning::Binning;
 use talc::source::Source;
 
-use crate::statics::QEMU;
+use crate::statics::{EXECUTOR, QEMU};
 use crate::trap::_trap;
 use omg_os_core::config::{HARTS, STACK_SIZE};
 
@@ -99,7 +99,12 @@ fn hardware_start() -> ! {
 }
 
 fn worker_start(hart_id: usize) -> ! {
-    println!("Hart({}): No worker just spin for now.", hart_id);
+    println!("Hart({}): Starting worker.", hart_id);
+
+    EXECUTOR.work();
+
+    println!("Hart({}): Executor stooped???", hart_id);
+
     loop {
         spin_loop();
     }

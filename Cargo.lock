@@ -79,6 +79,7 @@ dependencies = [
 name = "omg_os_core"
 version = "0.1.0"
 dependencies = [
+ "async-task",
  "spin",
 ]
 
