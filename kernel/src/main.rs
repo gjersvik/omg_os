@@ -3,8 +3,8 @@
 extern crate alloc;
 
 mod qemu;
-mod scheduler;
 mod statics;
+mod task;
 mod trap;
 
 use core::alloc::Layout;
@@ -13,13 +13,15 @@ use core::fmt::Arguments;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use async_channel::TryRecvError;
 use omg_os_core::{api, main, println};
 use talc::TalcLock;
 use talc::base::Talc;
 use talc::base::binning::Binning;
 use talc::source::Source;
 
-use crate::statics::{EXECUTOR, QEMU};
+use crate::statics::QEMU;
+use crate::task::WORK_CHANNEL;
 use crate::trap::_trap;
 use omg_os_core::config::{HARTS, STACK_SIZE};
 
@@ -92,8 +94,16 @@ pub fn start(hart_id: usize) -> ! {
 
 fn hardware_start() -> ! {
     api::set_writer(writer);
+    println!("Print enabled");
 
-    main();
+    task::setup_tasks();
+    println!("Spawning enabled");
+
+    let task = api::spawn(async { main() });
+
+    while task.is_finished() == false {
+        spin_loop();
+    }
 
     QEMU.quit()
 }
@@ -101,12 +111,21 @@ fn hardware_start() -> ! {
 fn worker_start(hart_id: usize) -> ! {
     println!("Hart({}): Starting worker.", hart_id);
 
-    EXECUTOR.work();
-
-    println!("Hart({}): Executor stooped???", hart_id);
-
     loop {
-        spin_loop();
+        match WORK_CHANNEL.wait().try_recv() {
+            Ok(run) => {
+                run.run();
+            }
+            Err(TryRecvError::Empty) => {
+                spin_loop();
+            }
+            Err(TryRecvError::Closed) => {
+                println!("Hart({}): Executor stooped???", hart_id);
+                loop {
+                    spin_loop();
+                }
+            }
+        }
     }
 }
 
