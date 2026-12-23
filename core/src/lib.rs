@@ -15,4 +15,6 @@ pub async fn main() {
     let vec = vec![1, 2, 3];
 
     println!("Heap works: {vec:?}");
+
+    println!("Time since boot: {}", api::now())
 }

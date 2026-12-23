@@ -11,3 +11,10 @@ pub const HARTS: usize = 4;
 /// THERE IS NO STACK PROTECTION
 /// So if one hart go over it will start to override another stack. Creating havoc.
 pub const STACK_SIZE: usize = 64 * 1024; // 32kb
+
+/// The clock frequency of the underlying hardware clock
+///
+/// Current value is right for QEMU Virt
+///
+/// Can't me more than 1_000_000_000; Aka no better than ns precision is supported
+pub const TIMEBASE_HZ: u64 = 10_000_000;

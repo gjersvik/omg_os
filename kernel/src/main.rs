@@ -5,6 +5,7 @@ extern crate alloc;
 mod qemu;
 mod statics;
 mod task;
+mod time;
 mod trap;
 
 use core::alloc::Layout;
@@ -95,6 +96,9 @@ pub fn start(hart_id: usize) -> ! {
 fn hardware_start() -> ! {
     api::set_writer(writer);
     println!("Print enabled");
+
+    api::set_instant_source_ns(time::now_nanos);
+    println!("Timing enabled");
 
     task::setup_tasks();
     println!("Spawning enabled");
