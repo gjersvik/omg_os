@@ -166,8 +166,7 @@ unsafe impl Source for KernelSource {
 
         let kernel_end = &raw const _kernel_end as *const u8 as usize;
         let heap_start = kernel_end + STACK_SIZE * (HARTS + 1);
-        unsafe { talc.claim(heap_start as *mut u8, 2 * 1024 + 2024) };
-
+        unsafe { talc.claim(heap_start as *mut u8, 2 * 1024 * 1024) };
         Ok(())
     }
 }

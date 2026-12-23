@@ -4,8 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-async-lock = { version ="3.5.0", default-features = false }
+async-channel = { version = "2.5.0", default-features = false }
 async-task = { version = "4.8.0", default-features = false }
-smoltcp = {version = "0.14.0", default-features = false, features = [
-    "async", "alloc","proto-ipv4", "medium-ethernet", "socket-tcp"] }
+futures-lite = { version = "2.7.0", default-features = false, features = [
+    "alloc",
+] }
+smoltcp = { version = "0.14.0", default-features = false, features = [
+    "async",
+    "alloc",
+    "proto-ipv4",
+    "medium-ethernet",
+    "socket-tcp",
+] }
 spin = "0.12.3"
