@@ -6,5 +6,6 @@ edition = "2024"
 [dependencies]
 async-lock = { version ="3.5.0", default-features = false }
 async-task = { version = "4.8.0", default-features = false }
-smoltcp = {version = "0.14.0", default-features = false, features = ["proto-ipv4"] }
+smoltcp = {version = "0.14.0", default-features = false, features = [
+    "async", "alloc","proto-ipv4", "medium-ethernet", "socket-tcp"] }
 spin = "0.12.3"
