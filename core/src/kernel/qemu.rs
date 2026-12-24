@@ -3,7 +3,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use crate::api::RawSpinlock;
+use crate::api::sync::RawSpinlock;
 
 const SUCCESS: u32 = 0x5555;
 const FAILURE: u32 = 0x3333;

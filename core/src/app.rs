@@ -1,4 +1,3 @@
-use async_channel::Receiver;
 use futures_lite::future;
 use smoltcp::{
     iface::{Config, Interface, SocketSet},
@@ -7,11 +6,11 @@ use smoltcp::{
     wire::{EthernetAddress, IpAddress, IpCidr},
 };
 
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, sync::Arc, vec::Vec};
 
 use crate::{
     api::{
-        task,
+        Channel, Signal, task,
         time::{self, wait},
     },
     println,
@@ -19,19 +18,28 @@ use crate::{
 
 type NetCallback = Box<dyn FnOnce(&mut SocketSet) + Send>;
 
+type NetChannel = Arc<Channel<NetCallback, 16>>;
+
 pub async fn echo() {
     println!("Echo stared");
-    let (sender, receiver) = async_channel::unbounded();
+    let channel: NetChannel = Arc::new(Channel::new());
 
     println!("Starting hardware");
-    let hardware = task::spawn(hardware(receiver));
+    task::spawn(hardware(channel.clone())).detach();
 
-    drop(sender);
+    let oneshot = Arc::new(Signal::new());
 
-    hardware.await;
+    let inner_oneshot = oneshot.clone();
+    channel
+        .send(Box::new(move |_| {
+            inner_oneshot.signal(());
+        }))
+        .await;
+
+    oneshot.wait().await;
 }
 
-async fn hardware(work: Receiver<NetCallback>) {
+async fn hardware(channel: NetChannel) {
     println!("Creating loop back device");
     let mut device = Loopback::new(Medium::Ethernet);
 
@@ -49,12 +57,11 @@ async fn hardware(work: Receiver<NetCallback>) {
     let mut delay = None;
     println!("Starting loop");
     loop {
-        let maybe_work = future::or(async { Some(work.recv().await) }, async {
+        future::or(channel.ready_to_receive(), async {
             match delay {
-                Some(Duration::ZERO) => None,
+                Some(Duration::ZERO) => (),
                 Some(duration) => {
                     wait(duration).await;
-                    None
                 }
                 None => future::pending().await,
             }
@@ -63,16 +70,7 @@ async fn hardware(work: Receiver<NetCallback>) {
 
         iface.poll(time::now(), &mut device, &mut sockets);
 
-        match maybe_work {
-            Some(Ok(callback)) => callback(&mut sockets),
-            Some(Err(_)) => {
-                println!("Stopping interface loop.");
-                return;
-            }
-            None => (),
-        };
-
-        while let Ok(callback) = work.try_recv() {
+        while let Ok(callback) = channel.try_receive() {
             callback(&mut sockets);
         }
 

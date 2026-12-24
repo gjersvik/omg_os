@@ -1,8 +1,7 @@
 use async_task::Runnable;
-use embassy_sync::channel::Channel;
-use omg_os_core::api::{Metadata, RawSpinlock};
+use omg_os_core::api::{Channel, Metadata};
 
-pub static WORK_CHANNEL: Channel<RawSpinlock, Runnable<Metadata>, 128> = Channel::new();
+pub static WORK_CHANNEL: Channel<Runnable<Metadata>, 128> = Channel::new();
 
 fn schedule(runnable: Runnable<Metadata>) {
     WORK_CHANNEL

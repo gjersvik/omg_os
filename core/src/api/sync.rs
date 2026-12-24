@@ -1,6 +1,7 @@
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::blocking_mutex::raw::{ConstInit, ScopedRawMutex};
+use embassy_sync::{channel, signal};
 
 pub struct RawSpinlock {
     locked: AtomicBool,
@@ -58,3 +59,7 @@ unsafe impl ScopedRawMutex for RawSpinlock {
         self.locked.load(Ordering::SeqCst)
     }
 }
+
+pub type Channel<T, const N: usize> = channel::Channel<RawSpinlock, T, N>;
+
+pub type Signal<T> = signal::Signal<RawSpinlock, T>;
