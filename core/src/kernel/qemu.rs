@@ -1,69 +1,60 @@
 use core::{
     fmt::{Arguments, Error, Write},
-    ops::DerefMut,
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use spin::Mutex;
+use crate::api::RawSpinlock;
 
 const SUCCESS: u32 = 0x5555;
 const FAILURE: u32 = 0x3333;
 
 pub trait Inner {
-    fn put(&mut self, byte: u8);
+    fn put(&self, byte: u8);
     fn exit(&self, code: u32) -> !;
 }
 
 pub struct Qemu<I: Inner> {
-    inner: Mutex<I>,
+    inner: I,
+    line_lock: RawSpinlock,
     poison: AtomicBool,
 }
 
 impl<I: Inner> Qemu<I> {
     pub const fn new(inner: I) -> Qemu<I> {
         Qemu {
-            inner: Mutex::new(inner),
+            inner,
+            line_lock: RawSpinlock::new(),
             poison: AtomicBool::new(false),
         }
     }
 
     pub fn print_args(&self, args: Arguments<'_>) {
-        let mut inner = self.inner.lock();
+        self.line_lock.lock();
         let _ = Console {
-            inner: inner.deref_mut(),
+            inner: &self.inner,
             poison: &self.poison,
         }
         .write_fmt(args);
+        self.line_lock.unlock();
     }
 
     pub fn quit(&self) -> ! {
-        let inner = self.inner.lock();
-        inner.exit(SUCCESS)
+        self.inner.exit(SUCCESS)
     }
 
     pub fn panic(&self, args: Arguments<'_>) -> ! {
         // Poison printing so panic can take over.
         self.poison.store(true, Ordering::Release);
-        let mut inner = loop {
-            if let Some(inner) = self.inner.try_lock() {
-                break inner;
-            }
 
-            // If its locked force it open.
-            unsafe {
-                self.inner.force_unlock();
-            }
-        };
-        let _ = Will {
-            inner: inner.deref_mut(),
-        }
-        .write_fmt(args);
-        inner.exit(FAILURE)
+        // I am ignoring the lock. If we clobber we clobber.
+
+        let _ = Will { inner: &self.inner }.write_fmt(args);
+        self.inner.exit(FAILURE)
     }
 }
 
 struct Console<'a, I: Inner> {
-    inner: &'a mut I,
+    inner: &'a I,
     poison: &'a AtomicBool,
 }
 
@@ -80,7 +71,7 @@ impl<'a, I: Inner> Write for Console<'a, I> {
 }
 
 struct Will<'a, I: Inner> {
-    inner: &'a mut I,
+    inner: &'a I,
 }
 
 impl<'a, I: Inner> Write for Will<'a, I> {
@@ -94,70 +85,77 @@ impl<'a, I: Inner> Write for Will<'a, I> {
 
 #[cfg(test)]
 mod tests {
+    use core::mem;
+    use std::sync::Mutex;
+
     use super::*;
     extern crate alloc;
     use alloc::vec::Vec;
 
-    impl Inner for &mut Vec<u8> {
-        fn put(&mut self, byte: u8) {
-            self.push(byte);
+    struct TestInner {
+        bytes: Mutex<Vec<u8>>,
+    }
+
+    impl TestInner {
+        fn new() -> Self {
+            TestInner {
+                bytes: Mutex::new(Vec::new()),
+            }
+        }
+
+        fn take(&self) -> Vec<u8> {
+            mem::take(&mut self.bytes.lock().unwrap())
+        }
+    }
+
+    impl Inner for &TestInner {
+        fn put(&self, byte: u8) {
+            self.bytes.lock().unwrap().push(byte);
         }
 
         fn exit(&self, code: u32) -> ! {
-            panic!("EXIT: {:#X}", code)
+            let bytes = self.take();
+            let text = str::from_utf8(&bytes).expect("Invalid UTF-8");
+            panic!("EXIT: {:#X} with {}", code, text)
         }
     }
 
     #[test]
     fn test_print_hello_world() {
-        let mut put_able = Vec::new();
-        let qemu = Qemu::new(&mut put_able);
+        let put_able = TestInner::new();
+        let qemu = Qemu::new(&put_able);
 
         qemu.print_args(format_args!("Hello World!"));
 
-        assert_eq!(&put_able, b"Hello World!")
+        assert_eq!(put_able.take(), b"Hello World!")
     }
 
     #[test]
-    #[should_panic(expected = "EXIT: 0x5555")]
+    #[should_panic(expected = "EXIT: 0x5555 with")]
     fn test_quit() {
-        let mut put_able = Vec::new();
-        let console = Qemu::new(&mut put_able);
+        let put_able = TestInner::new();
+        let console = Qemu::new(&put_able);
 
         console.quit();
     }
 
     #[test]
-    #[should_panic(expected = "EXIT: 0x3333")]
+    #[should_panic(expected = "EXIT: 0x3333 with Test panic.")]
     fn test_panic() {
-        struct PanicInner {
-            bytes: Vec<u8>,
-        }
-
-        impl Inner for PanicInner {
-            fn put(&mut self, byte: u8) {
-                self.bytes.push(byte)
-            }
-
-            fn exit(&self, code: u32) -> ! {
-                assert_eq!(self.bytes, b"Test panic.");
-                panic!("EXIT: {:#X}", code)
-            }
-        }
-
-        let console = Qemu::new(PanicInner { bytes: Vec::new() });
+        let inner = TestInner::new();
+        let console = Qemu::new(&inner);
         console.panic(format_args!("Test panic."))
     }
 
     #[test]
     fn test_poison() {
-        let mut put_able = Vec::new();
-        let qemu = Qemu::new(&mut put_able);
+        let put_able = TestInner::new();
+        let qemu = Qemu::new(&put_able);
         qemu.print_args(format_args!("Hello"));
         qemu.poison.store(true, Ordering::Release);
         qemu.print_args(format_args!(" World!"));
         drop(qemu);
 
-        assert_eq!(&put_able, b"Hello")
+        assert_eq!(&put_able.take(), b"Hello")
     }
 }

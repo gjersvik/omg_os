@@ -12,6 +12,24 @@ impl RawSpinlock {
             locked: AtomicBool::new(false),
         }
     }
+
+    pub fn lock(&self) {
+        while self.try_lock() == false {
+            spin_loop();
+        }
+    }
+
+    pub fn try_lock(&self) -> bool {
+        self.locked
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+    }
+
+    pub fn unlock(&self) {
+        self.locked
+            .compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed)
+            .expect("Tried to unlock a already unlocked lock? Double locking is not supported.");
+    }
 }
 
 impl ConstInit for RawSpinlock {
@@ -20,32 +38,19 @@ impl ConstInit for RawSpinlock {
 
 unsafe impl ScopedRawMutex for RawSpinlock {
     fn try_with_lock<R>(&self, f: impl FnOnce() -> R) -> Option<R> {
-        // Acquire: ensures all subsequent reads see the previous holder's writes
-        while self
-            .locked
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            return None;
+        if self.try_lock() {
+            let result = f();
+            self.unlock();
+            Some(result)
+        } else {
+            None
         }
-        let result = f();
-        // Release: ensures all writes from f() are visible before unlock
-        self.locked.store(false, Ordering::Release);
-        Some(result)
     }
 
     fn with_lock<R>(&self, f: impl FnOnce() -> R) -> R {
-        // Acquire: ensures all subsequent reads see the previous holder's writes
-        while self
-            .locked
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
-            spin_loop();
-        }
+        self.lock();
         let result = f();
-        // Release: ensures all writes from f() are visible before unlock
-        self.locked.store(false, Ordering::Release);
+        self.unlock();
         result
     }
 

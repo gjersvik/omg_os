@@ -298,7 +298,6 @@ dependencies = [
  "embassy-sync",
  "futures-lite",
  "smoltcp",
- "spin",
 ]
 
 [[package]]
@@ -308,6 +307,7 @@ dependencies = [
  "async-task",
  "embassy-sync",
  "omg_os_core",
+ "spin",
  "talc",
 ]
 

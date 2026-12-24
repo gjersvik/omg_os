@@ -17,7 +17,7 @@ const UART_LSR_THR_EMPTY: u8 = 1 << 5; // the 5 bit
 pub struct RiscvQemu;
 
 impl Inner for RiscvQemu {
-    fn put(&mut self, byte: u8) {
+    fn put(&self, byte: u8) {
         unsafe {
             while UART_LSR.read_volatile() & UART_LSR_THR_EMPTY == 0 {}
             UART_THR.write_volatile(byte)
