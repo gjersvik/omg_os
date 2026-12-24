@@ -2,6 +2,7 @@ use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::blocking_mutex::raw::{ConstInit, ScopedRawMutex};
 use embassy_sync::{channel, signal};
+use lock_api::GuardSend;
 
 pub struct RawSpinlock {
     locked: AtomicBool,
@@ -31,6 +32,10 @@ impl RawSpinlock {
             .compare_exchange(true, false, Ordering::Acquire, Ordering::Relaxed)
             .expect("Tried to unlock a already unlocked lock? Double locking is not supported.");
     }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked.load(Ordering::SeqCst)
+    }
 }
 
 impl ConstInit for RawSpinlock {
@@ -56,7 +61,29 @@ unsafe impl ScopedRawMutex for RawSpinlock {
     }
 
     fn is_locked(&self) -> bool {
-        self.locked.load(Ordering::SeqCst)
+        self.is_locked()
+    }
+}
+
+unsafe impl lock_api::RawMutex for RawSpinlock {
+    const INIT: Self = RawSpinlock::new();
+
+    type GuardMarker = GuardSend;
+
+    fn lock(&self) {
+        self.lock();
+    }
+
+    fn try_lock(&self) -> bool {
+        self.try_lock()
+    }
+
+    unsafe fn unlock(&self) {
+        self.unlock();
+    }
+
+    fn is_locked(&self) -> bool {
+        self.is_locked()
     }
 }
 

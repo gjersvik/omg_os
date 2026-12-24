@@ -9,9 +9,8 @@ test = false
 bench = false
 
 [dependencies]
-spin = "0.12.3"
-talc = "5.2.0"
 async-task = { version = "4.8.0", default-features = false }
 embassy-sync = "0.9.0"
+talc = "5.2.0"
 
 omg_os_core = { path = "../core"}

@@ -16,6 +16,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_sync::channel::TryReceiveError;
 use omg_os_core::api::Vtable;
+use omg_os_core::api::sync::RawSpinlock;
 use omg_os_core::{api, main, println};
 use talc::TalcLock;
 use talc::base::Talc;
@@ -174,4 +175,4 @@ unsafe impl Source for KernelSource {
 }
 
 #[global_allocator]
-static TALC: TalcLock<spin::Mutex<()>, KernelSource> = TalcLock::new(KernelSource);
+static TALC: TalcLock<RawSpinlock, KernelSource> = TalcLock::new(KernelSource);
