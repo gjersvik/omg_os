@@ -9,7 +9,7 @@ use async_channel::Sender;
 use async_task::Runnable;
 use omg_os_core::{
     api::{
-        self, Vtable, set_instant_source_ns,
+        self, Vtable,
         task::{Metadata, set_metadata_factory},
     },
     config::HARTS,
@@ -17,7 +17,10 @@ use omg_os_core::{
 
 fn main() {
     unsafe {
-        api::init(Vtable { write_args: writer });
+        api::init(Vtable {
+            write_args: writer,
+            since_boot_ns: instant,
+        });
     }
     setup_time();
     setup_tasks();
@@ -59,14 +62,13 @@ fn setup_tasks() {
     set_metadata_factory(metadata_factory);
 }
 
+static BOOT_TIME: LazyLock<Instant> = LazyLock::new(|| Instant::now());
+
+fn instant() -> i64 {
+    BOOT_TIME.elapsed().as_nanos() as i64
+}
+
 fn setup_time() {
-    static BOOT_TIME: LazyLock<Instant> = LazyLock::new(|| Instant::now());
     // Make sure that the zero time is close to boot.
     LazyLock::force(&BOOT_TIME);
-
-    fn instant() -> i64 {
-        BOOT_TIME.elapsed().as_nanos() as i64
-    }
-
-    set_instant_source_ns(instant);
 }

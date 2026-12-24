@@ -1,25 +1,20 @@
 use core::{
     pin::Pin,
+    sync::atomic::{AtomicI64, Ordering},
     task::{Context, Poll},
 };
 
 use smoltcp::time::{Duration, Instant};
-use spin::Once;
 
-static INSTANT_SOURCE_NS: Once<fn() -> i64> = Once::new();
-
-/// Register callback to get current instant time.
-///
-/// Time since boot in nanoseconds.
-///
-/// At whatever precision the hardware can provide.
-/// QEMU Virt minimum is 100 ns
-pub fn set_instant_source_ns(source: fn() -> i64) {
-    INSTANT_SOURCE_NS.call_once(|| source);
-}
+use crate::api::vtable;
 
 pub fn now() -> Instant {
-    Instant::from_micros_const(INSTANT_SOURCE_NS.wait()() / 1000)
+    let fake = FAKE_NOW.load(Ordering::SeqCst);
+    if fake >= 0 {
+        Instant::from_micros_const(fake / 1000)
+    } else {
+        Instant::from_micros_const(vtable::since_boot_ns() / 1000)
+    }
 }
 
 pub struct Timeout {
@@ -48,30 +43,13 @@ pub fn wait(duration: Duration) -> Timeout {
     Timeout { deadline }
 }
 
+static FAKE_NOW: AtomicI64 = AtomicI64::new(-1);
+
 #[cfg(test)]
 mod tests {
-    use core::{
-        sync::atomic::{AtomicI64, Ordering},
-        task::Waker,
-    };
-    use std::sync::Once;
+    use core::task::Waker;
 
     use super::*;
-
-    static TEST_NS: AtomicI64 = AtomicI64::new(0);
-
-    fn instant() -> i64 {
-        TEST_NS.load(Ordering::Relaxed)
-    }
-
-    static INIT: Once = Once::new();
-
-    fn setup() {
-        INIT.call_once(|| {
-            set_instant_source_ns(instant);
-        });
-        TEST_NS.store(0, Ordering::Relaxed);
-    }
 
     fn future_done<F: Future>(mut future: Pin<&mut F>) -> bool {
         let waker = Waker::noop();
@@ -82,9 +60,7 @@ mod tests {
 
     #[test]
     fn test_instant() {
-        setup();
-
-        TEST_NS.store(42000, Ordering::Relaxed);
+        FAKE_NOW.store(42000, Ordering::SeqCst);
 
         let instant = now();
 
@@ -93,13 +69,13 @@ mod tests {
 
     #[test]
     fn test_simple_wait() {
-        setup();
+        FAKE_NOW.store(0, Ordering::SeqCst);
 
         let mut wait_short = Box::pin(wait(Duration::from_secs(1)));
         let mut wait_long = Box::pin(wait(Duration::from_secs(2)));
 
         // Set timer to one second I hope.
-        TEST_NS.store(1_000_000_000, Ordering::Relaxed);
+        FAKE_NOW.store(1_000_000_000, Ordering::SeqCst);
 
         let results = (
             future_done(wait_short.as_mut()),

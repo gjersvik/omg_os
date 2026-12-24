@@ -96,13 +96,13 @@ pub fn start(hart_id: usize) -> ! {
 
 fn hardware_start() -> ! {
     unsafe {
-        api::init(Vtable { write_args: writer });
+        api::init(Vtable {
+            write_args: writer,
+            since_boot_ns: time::now_nanos,
+        });
     }
     WORKER_SAFE.store(true, Ordering::SeqCst);
     println!("API initialized");
-
-    api::set_instant_source_ns(time::now_nanos);
-    println!("Timing enabled");
 
     task::setup_tasks();
     println!("Spawning enabled");
