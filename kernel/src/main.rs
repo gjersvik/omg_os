@@ -15,6 +15,7 @@ use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use async_channel::TryRecvError;
+use omg_os_core::api::Vtable;
 use omg_os_core::{api, main, println};
 use talc::TalcLock;
 use talc::base::Talc;
@@ -94,8 +95,11 @@ pub fn start(hart_id: usize) -> ! {
 }
 
 fn hardware_start() -> ! {
-    api::set_writer(writer);
-    println!("Print enabled");
+    unsafe {
+        api::init(Vtable { write_args: writer });
+    }
+    WORKER_SAFE.store(true, Ordering::SeqCst);
+    println!("API initialized");
 
     api::set_instant_source_ns(time::now_nanos);
     println!("Timing enabled");
@@ -112,7 +116,13 @@ fn hardware_start() -> ! {
     QEMU.quit()
 }
 
+static WORKER_SAFE: AtomicBool = AtomicBool::new(false);
+
 fn worker_start(hart_id: usize) -> ! {
+    while !WORKER_SAFE.load(Ordering::SeqCst) {
+        spin_loop();
+    }
+
     println!("Hart({}): Starting worker.", hart_id);
 
     loop {

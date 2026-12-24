@@ -9,14 +9,16 @@ use async_channel::Sender;
 use async_task::Runnable;
 use omg_os_core::{
     api::{
-        set_instant_source_ns,
+        self, Vtable, set_instant_source_ns,
         task::{Metadata, set_metadata_factory},
     },
     config::HARTS,
 };
 
 fn main() {
-    omg_os_core::api::set_writer(writer);
+    unsafe {
+        api::init(Vtable { write_args: writer });
+    }
     setup_time();
     setup_tasks();
 
