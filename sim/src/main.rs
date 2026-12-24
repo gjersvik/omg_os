@@ -1,14 +1,9 @@
-use std::{
-    fmt::Arguments,
-    sync::{LazyLock, OnceLock},
-    thread,
-    time::Instant,
-};
+use std::{fmt::Arguments, sync::LazyLock, thread, time::Instant};
 
-use async_channel::Sender;
 use async_task::Runnable;
+use futures::executor;
 use omg_os_core::{
-    api::{self, Vtable, task::Metadata},
+    api::{self, Channel, Vtable, task::Metadata},
     config::HARTS,
 };
 
@@ -32,26 +27,25 @@ fn writer(args: Arguments<'_>) {
     print!("{args}");
 }
 
-static WORK: OnceLock<Sender<Runnable<Metadata>>> = OnceLock::new();
+static WORK_CHANNEL: Channel<Runnable<Metadata>, 128> = Channel::new();
 
 fn setup_tasks() {
-    let (sender, receiver) = async_channel::unbounded();
-    WORK.set(sender).expect("Can only call setup task once.");
-
     // Start workers cores minus 1.
     for _ in 1..HARTS {
-        let local_receiver = receiver.clone();
-        thread::spawn(move || {
-            while let Ok(runnable) = local_receiver.recv_blocking() {
-                runnable.run();
-            }
+        thread::spawn(|| {
+            executor::block_on(async {
+                loop {
+                    WORK_CHANNEL.receive().await.run();
+                }
+            });
         });
     }
-    drop(receiver);
 }
 
 fn schedule(runnable: Runnable<Metadata>) {
-    WORK.wait().send_blocking(runnable).unwrap();
+    WORK_CHANNEL
+        .try_send(runnable)
+        .expect("Work channel is full. Too many active tasks");
 }
 
 fn metadata_factory() -> Metadata {
