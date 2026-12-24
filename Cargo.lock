@@ -305,11 +305,9 @@ dependencies = [
 name = "omg_os_kernel"
 version = "0.1.0"
 dependencies = [
- "async-channel",
  "async-task",
  "embassy-sync",
  "omg_os_core",
- "spin",
  "talc",
 ]
 
