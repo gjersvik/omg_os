@@ -1,27 +1,15 @@
-use async_channel::{Receiver, Sender};
 use async_task::Runnable;
-use omg_os_core::api::{Metadata, set_metadata_factory};
-use spin::Once;
+use embassy_sync::channel::Channel;
+use omg_os_core::api::{Metadata, RawSpinlock};
 
-pub static WORK_CHANNEL: Once<Receiver<Runnable<Metadata>>> = Once::new();
+pub static WORK_CHANNEL: Channel<RawSpinlock, Runnable<Metadata>, 128> = Channel::new();
 
-pub fn setup_tasks() {
-    static POST_WORK: Once<Sender<Runnable<Metadata>>> = Once::new();
+fn schedule(runnable: Runnable<Metadata>) {
+    WORK_CHANNEL
+        .try_send(runnable)
+        .expect("Work channel is full. Too many active tasks");
+}
 
-    let (sender, receiver) = async_channel::unbounded();
-    POST_WORK.call_once(move || sender);
-    WORK_CHANNEL.call_once(move || receiver);
-
-    fn schedule(runnable: Runnable<Metadata>) {
-        POST_WORK
-            .wait()
-            .try_send(runnable)
-            .expect("Receiver is static and chanel unbounded. Should not fail.");
-    }
-
-    fn metadata_factory() -> Metadata {
-        Metadata { schedule: schedule }
-    }
-
-    set_metadata_factory(metadata_factory);
+pub fn task_metadata() -> Metadata {
+    Metadata { schedule: schedule }
 }

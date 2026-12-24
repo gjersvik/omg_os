@@ -14,7 +14,7 @@ use core::fmt::Arguments;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use async_channel::TryRecvError;
+use embassy_sync::channel::TryReceiveError;
 use omg_os_core::api::Vtable;
 use omg_os_core::{api, main, println};
 use talc::TalcLock;
@@ -99,13 +99,11 @@ fn hardware_start() -> ! {
         api::init(Vtable {
             write_args: writer,
             since_boot_ns: time::now_nanos,
+            task_metadata: task::task_metadata,
         });
     }
     WORKER_SAFE.store(true, Ordering::SeqCst);
     println!("API initialized");
-
-    task::setup_tasks();
-    println!("Spawning enabled");
 
     let task = api::spawn(main());
 
@@ -126,18 +124,12 @@ fn worker_start(hart_id: usize) -> ! {
     println!("Hart({}): Starting worker.", hart_id);
 
     loop {
-        match WORK_CHANNEL.wait().try_recv() {
+        match WORK_CHANNEL.try_receive() {
             Ok(run) => {
                 run.run();
             }
-            Err(TryRecvError::Empty) => {
+            Err(TryReceiveError::Empty) => {
                 spin_loop();
-            }
-            Err(TryRecvError::Closed) => {
-                println!("Hart({}): Executor stooped???", hart_id);
-                loop {
-                    spin_loop();
-                }
             }
         }
     }

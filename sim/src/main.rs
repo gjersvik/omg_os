@@ -8,10 +8,7 @@ use std::{
 use async_channel::Sender;
 use async_task::Runnable;
 use omg_os_core::{
-    api::{
-        self, Vtable,
-        task::{Metadata, set_metadata_factory},
-    },
+    api::{self, Vtable, task::Metadata},
     config::HARTS,
 };
 
@@ -20,6 +17,7 @@ fn main() {
         api::init(Vtable {
             write_args: writer,
             since_boot_ns: instant,
+            task_metadata: metadata_factory,
         });
     }
     setup_time();
@@ -34,9 +32,9 @@ fn writer(args: Arguments<'_>) {
     print!("{args}");
 }
 
-fn setup_tasks() {
-    static WORK: OnceLock<Sender<Runnable<Metadata>>> = OnceLock::new();
+static WORK: OnceLock<Sender<Runnable<Metadata>>> = OnceLock::new();
 
+fn setup_tasks() {
     let (sender, receiver) = async_channel::unbounded();
     WORK.set(sender).expect("Can only call setup task once.");
 
@@ -50,16 +48,14 @@ fn setup_tasks() {
         });
     }
     drop(receiver);
+}
 
-    fn schedule(runnable: Runnable<Metadata>) {
-        WORK.wait().send_blocking(runnable).unwrap();
-    }
+fn schedule(runnable: Runnable<Metadata>) {
+    WORK.wait().send_blocking(runnable).unwrap();
+}
 
-    fn metadata_factory() -> Metadata {
-        Metadata { schedule: schedule }
-    }
-
-    set_metadata_factory(metadata_factory);
+fn metadata_factory() -> Metadata {
+    Metadata { schedule: schedule }
 }
 
 static BOOT_TIME: LazyLock<Instant> = LazyLock::new(|| Instant::now());
