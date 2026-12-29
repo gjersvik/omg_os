@@ -1,7 +1,7 @@
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::blocking_mutex::raw::{ConstInit, ScopedRawMutex};
-use embassy_sync::{channel, signal};
+use embassy_sync::{channel, mutex, signal};
 use lock_api::GuardSend;
 
 pub struct RawSpinlock {
@@ -88,5 +88,6 @@ unsafe impl lock_api::RawMutex for RawSpinlock {
 }
 
 pub type Channel<T, const N: usize> = channel::Channel<RawSpinlock, T, N>;
+pub type Mutex<T> = mutex::Mutex<RawSpinlock, T>;
 
 pub type Signal<T> = signal::Signal<RawSpinlock, T>;
