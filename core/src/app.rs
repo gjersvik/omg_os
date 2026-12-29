@@ -1,7 +1,4 @@
-use core::{
-    pin::Pin,
-    task::{Context, Poll},
-};
+use core::{future, ops::DerefMut, task::Poll};
 
 use futures_lite::FutureExt;
 use smoltcp::{
@@ -10,7 +7,7 @@ use smoltcp::{
     socket::tcp::{self, Socket},
     storage::RingBuffer,
     time::Duration,
-    wire::{EthernetAddress, IpAddress, IpCidr},
+    wire::{EthernetAddress, IpAddress, IpCidr, Ipv4Address},
 };
 
 use alloc::{string::String, sync::Arc, vec::Vec};
@@ -24,43 +21,28 @@ use crate::{
     println,
 };
 
-type SharedSockets = Arc<Mutex<SocketSet<'static>>>;
-
 pub async fn echo() {
     println!("Echo stared");
-    let sockets: SharedSockets = Arc::new(Mutex::new(SocketSet::new(Vec::new())));
+
+    println!("Creating Network");
+    let network = Network::new();
 
     println!("Starting hardware and server");
-    task::spawn(hardware(sockets.clone())).detach();
-    task::spawn(echo_server(sockets.clone())).detach();
+    task::spawn(hardware(network.clone())).detach();
+    task::spawn(echo_server(network.listen(1234).await)).detach();
 
     println!("Sending message");
-    let reply = task::spawn(echo_client(sockets.clone(), "This is a test message")).await;
+    let socket = network
+        .connect(Ipv4Address::new(127, 0, 0, 1), 1234, 65000)
+        .await;
+    let reply = task::spawn(echo_client(socket, "This is a test message")).await;
     println!("Reply: {}", reply);
 }
 
-async fn hardware(shared_sockets: SharedSockets) {
-    println!("Creating loop back device");
-    let mut device = Loopback::new(Medium::Ethernet);
-
-    println!("Creating interface");
-    let config = Config::new(EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]).into());
-    let mut iface = Interface::new(config, &mut device, time::now());
-    iface.update_ip_addrs(|ip_addrs| {
-        ip_addrs
-            .push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8))
-            .unwrap();
-    });
-
+async fn hardware(network: Network) {
     println!("Starting loop");
     loop {
-        let delay = {
-            let mut sockets = shared_sockets.lock().await;
-            iface.poll(time::now(), &mut device, &mut sockets);
-            iface.poll_delay(time::now(), &sockets)
-        };
-
-        match delay {
+        match network.tick().await {
             Some(Duration::ZERO) => (),
             Some(duration) => {
                 wait(duration).await;
@@ -70,91 +52,138 @@ async fn hardware(shared_sockets: SharedSockets) {
     }
 }
 
-pub async fn echo_server(sockets: SharedSockets) {
-    let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
-    socket.listen(1234).unwrap();
-
-    let handle = sockets.lock().await.add(socket);
-
+async fn echo_server(socket: TcpSocket) {
     // Read message
-    wait_recv(handle, &sockets).await;
-    let message = {
-        let mut sockets = sockets.lock().await;
-        let socket = sockets.get_mut::<tcp::Socket>(handle);
-        socket.recv(|b| (b.len(), b.to_vec())).unwrap()
-    };
+    let message = socket.read().await;
 
     // Write message
-    wait_send(handle, &sockets).await;
-    let mut sockets = sockets.lock().await;
-    let socket = sockets.get_mut::<tcp::Socket>(handle);
-    socket.send_slice(&message).unwrap();
+    socket.send(&message).await
 }
 
-pub async fn echo_client(_sockets: SharedSockets, _message: &'static str) -> String {
-    let mut _socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
-    //socket.connect(cx, remote_endpoint, local_endpoint)
-    todo!()
+async fn echo_client(socket: TcpSocket, message: &'static str) -> String {
+    socket.send(message.as_bytes()).await;
+
+    let data = socket.read().await;
+    String::from_utf8(data).unwrap()
 }
 
-struct CanRecvFuture {
-    handle: SocketHandle,
-    sockets: SharedSockets,
+#[derive(Clone)]
+struct Network {
+    inner: Arc<Mutex<NetworkInner>>,
 }
 
-impl Future for CanRecvFuture {
-    type Output = ();
+struct NetworkInner {
+    loopback: Loopback,
+    interface: Interface,
+    sockets: SocketSet<'static>,
+}
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        // Get lock
-        let mut sockets = match self.sockets.lock().poll(cx) {
-            Poll::Ready(sockets) => sockets,
-            Poll::Pending => return Poll::Pending,
-        };
-        let socket = sockets.get_mut::<tcp::Socket>(self.handle);
-        if socket.can_recv() {
-            Poll::Ready(())
-        } else {
-            socket.register_recv_waker(cx.waker());
-            Poll::Pending
+impl Network {
+    fn new() -> Network {
+        let mut loopback = Loopback::new(Medium::Ethernet);
+
+        let config = Config::new(EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]).into());
+        let mut interface = Interface::new(config, &mut loopback, time::now());
+        interface.update_ip_addrs(|ip_addrs| {
+            ip_addrs
+                .push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8))
+                .unwrap();
+        });
+
+        let sockets = SocketSet::new(Vec::new());
+
+        let inner = Arc::new(Mutex::new(NetworkInner {
+            loopback,
+            interface,
+            sockets,
+        }));
+
+        Network { inner }
+    }
+
+    async fn tick(&self) -> Option<Duration> {
+        let mut inner = self.inner.lock().await;
+        let inner_mut = inner.deref_mut();
+        inner_mut
+            .interface
+            .poll(time::now(), &mut inner_mut.loopback, &mut inner_mut.sockets);
+        inner_mut
+            .interface
+            .poll_delay(time::now(), &inner_mut.sockets)
+    }
+
+    async fn listen(&self, port: u16) -> TcpSocket {
+        let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
+        socket.listen(port).unwrap();
+
+        let handle = self.inner.lock().await.sockets.add(socket);
+
+        TcpSocket {
+            network: self.inner.clone(),
+            handle,
+        }
+    }
+
+    async fn connect(&self, address: Ipv4Address, port: u16, local_port: u16) -> TcpSocket {
+        let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
+
+        let mut network = self.inner.lock().await;
+        socket
+            .connect(network.interface.context(), (address, port), local_port)
+            .unwrap();
+        let handle = self.inner.lock().await.sockets.add(socket);
+
+        TcpSocket {
+            network: self.inner.clone(),
+            handle,
         }
     }
 }
 
-fn wait_recv(handle: SocketHandle, sockets: &SharedSockets) -> CanRecvFuture {
-    CanRecvFuture {
-        handle,
-        sockets: sockets.clone(),
-    }
-}
-
-struct CanSendFuture {
+struct TcpSocket {
+    network: Arc<Mutex<NetworkInner>>,
     handle: SocketHandle,
-    sockets: SharedSockets,
 }
 
-impl Future for CanSendFuture {
-    type Output = ();
+impl TcpSocket {
+    async fn read(&self) -> Vec<u8> {
+        future::poll_fn(|cx| {
+            let mut network = match self.network.lock().poll(cx) {
+                Poll::Ready(network) => network,
+                Poll::Pending => return Poll::Pending,
+            };
+            let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+            if socket.can_recv() {
+                Poll::Ready(())
+            } else {
+                socket.register_recv_waker(cx.waker());
+                Poll::Pending
+            }
+        })
+        .await;
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        // Get lock
-        let mut sockets = match self.sockets.lock().poll(cx) {
-            Poll::Ready(sockets) => sockets,
-            Poll::Pending => return Poll::Pending,
-        };
-        let socket = sockets.get_mut::<tcp::Socket>(self.handle);
-        if socket.can_send() {
-            Poll::Ready(())
-        } else {
-            socket.register_send_waker(cx.waker());
-            Poll::Pending
-        }
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        socket.recv(|b| (b.len(), b.to_vec())).unwrap()
     }
-}
 
-fn wait_send(handle: SocketHandle, sockets: &SharedSockets) -> CanSendFuture {
-    CanSendFuture {
-        handle,
-        sockets: sockets.clone(),
+    async fn send(&self, data: &[u8]) {
+        future::poll_fn(|cx| {
+            let mut network = match self.network.lock().poll(cx) {
+                Poll::Ready(network) => network,
+                Poll::Pending => return Poll::Pending,
+            };
+            let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+            if socket.can_send() {
+                Poll::Ready(())
+            } else {
+                socket.register_send_waker(cx.waker());
+                Poll::Pending
+            }
+        })
+        .await;
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        socket.send_slice(&data).unwrap();
     }
 }
