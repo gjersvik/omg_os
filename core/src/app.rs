@@ -2,15 +2,18 @@ use core::{future, ops::DerefMut, task::Poll};
 
 use futures_lite::FutureExt;
 use smoltcp::{
-    iface::{Config, Interface, SocketHandle, SocketSet},
+    iface::{Config, Interface, PollResult, SocketHandle, SocketSet},
     phy::{Loopback, Medium},
-    socket::tcp::{self, Socket},
+    socket::{
+        self,
+        tcp::{self, Socket},
+    },
     storage::RingBuffer,
     time::Duration,
     wire::{EthernetAddress, IpAddress, IpCidr, Ipv4Address},
 };
 
-use alloc::{string::String, sync::Arc, vec::Vec};
+use alloc::{string::String, sync::Arc, vec, vec::Vec};
 
 use crate::{
     api::{
@@ -22,6 +25,7 @@ use crate::{
 };
 
 pub async fn echo() {
+    //return manual_echo().await;
     println!("Echo stared");
 
     println!("Creating Network");
@@ -46,13 +50,14 @@ async fn hardware(network: Network) {
     println!("Starting loop");
     loop {
         match network.tick().await {
-            Some(Duration::ZERO) => (),
-            Some(duration) => {
+            Duration::ZERO => {
+                println!("Network tick instant.");
+            }
+            duration => {
+                println!("Network tick sleep for: {}.", duration);
                 wait(duration).await;
             }
-            None => wait(Duration::from_millis(500)).await,
         }
-        println!("Network tick.");
     }
 }
 
@@ -107,19 +112,24 @@ impl Network {
         Network { inner }
     }
 
-    async fn tick(&self) -> Option<Duration> {
+    async fn tick(&self) -> Duration {
         let mut inner = self.inner.lock().await;
         let inner_mut = inner.deref_mut();
-        inner_mut
-            .interface
-            .poll(time::now(), &mut inner_mut.loopback, &mut inner_mut.sockets);
-        inner_mut
-            .interface
-            .poll_delay(time::now(), &inner_mut.sockets)
+        let result =
+            inner_mut
+                .interface
+                .poll(time::now(), &mut inner_mut.loopback, &mut inner_mut.sockets);
+        match result {
+            PollResult::None => Duration::from_millis(100),
+            PollResult::SocketStateChanged => Duration::ZERO,
+        }
     }
 
     async fn listen(&self, port: u16) -> TcpSocket {
-        let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
+        let mut socket = Socket::new(
+            RingBuffer::new(vec![0u8; 1500]),
+            RingBuffer::new(vec![0u8; 1500]),
+        );
         socket.listen(port).unwrap();
 
         let handle = self.inner.lock().await.sockets.add(socket);
@@ -131,7 +141,10 @@ impl Network {
     }
 
     async fn connect(&self, address: Ipv4Address, port: u16, local_port: u16) -> TcpSocket {
-        let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
+        let mut socket = Socket::new(
+            RingBuffer::new(vec![0u8; 1500]),
+            RingBuffer::new(vec![0u8; 1500]),
+        );
 
         socket
             .connect(
