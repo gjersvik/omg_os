@@ -4,10 +4,7 @@ use futures_lite::FutureExt;
 use smoltcp::{
     iface::{Config, Interface, PollResult, SocketHandle, SocketSet},
     phy::{Loopback, Medium},
-    socket::{
-        self,
-        tcp::{self, Socket},
-    },
+    socket::tcp::{self, Socket},
     storage::RingBuffer,
     time::Duration,
     wire::{EthernetAddress, IpAddress, IpCidr, Ipv4Address},
