@@ -29,13 +29,16 @@ pub async fn echo() {
 
     println!("Starting hardware and server");
     task::spawn(hardware(network.clone())).detach();
-    task::spawn(echo_server(network.listen(1234).await)).detach();
+    let server = task::spawn(echo_server(network.listen(1234).await));
 
     println!("Sending message");
     let socket = network
         .connect(Ipv4Address::new(127, 0, 0, 1), 1234, 65000)
         .await;
-    let reply = task::spawn(echo_client(socket, "This is a test message")).await;
+    let client = task::spawn(echo_client(socket, "This is a test message"));
+
+    let reply = client.await;
+    server.await;
     println!("Reply: {}", reply);
 }
 
@@ -47,22 +50,25 @@ async fn hardware(network: Network) {
             Some(duration) => {
                 wait(duration).await;
             }
-            None => wait(Duration::from_millis(1)).await,
+            None => wait(Duration::from_millis(500)).await,
         }
+        println!("Network tick.");
     }
 }
 
 async fn echo_server(socket: TcpSocket) {
-    // Read message
+    println!("Server: Waiting for client.");
     let message = socket.read().await;
 
-    // Write message
+    println!("Server: Echo back the reply.");
     socket.send(&message).await
 }
 
 async fn echo_client(socket: TcpSocket, message: &'static str) -> String {
+    println!("Client: Sending message");
     socket.send(message.as_bytes()).await;
 
+    println!("Client: Waiting for reply.");
     let data = socket.read().await;
     String::from_utf8(data).unwrap()
 }
@@ -127,9 +133,12 @@ impl Network {
     async fn connect(&self, address: Ipv4Address, port: u16, local_port: u16) -> TcpSocket {
         let mut socket = Socket::new(RingBuffer::new(Vec::new()), RingBuffer::new(Vec::new()));
 
-        let mut network = self.inner.lock().await;
         socket
-            .connect(network.interface.context(), (address, port), local_port)
+            .connect(
+                self.inner.lock().await.interface.context(),
+                (address, port),
+                local_port,
+            )
             .unwrap();
         let handle = self.inner.lock().await.sockets.add(socket);
 
