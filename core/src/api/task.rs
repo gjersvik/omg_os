@@ -1,13 +1,15 @@
-use async_task::{Builder, Runnable, Task};
+use async_task::{Builder, Runnable};
 
 use crate::api::vtable::task_metadata;
+
+pub type Task<T> = async_task::Task<T, Metadata>;
 
 #[derive(Debug)]
 pub struct Metadata {
     pub schedule: fn(Runnable<Metadata>),
 }
 
-pub fn spawn<F>(future: F) -> Task<F::Output, Metadata>
+pub fn spawn<F>(future: F) -> Task<F::Output>
 where
     F: Future + Send + 'static,
     F::Output: Send + 'static,
