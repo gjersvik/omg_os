@@ -248,6 +248,7 @@ version = "0.1.0"
 dependencies = [
  "async-task",
  "embassy-sync",
+ "embedded-io-async",
  "futures-lite",
  "lock_api",
  "smoltcp",

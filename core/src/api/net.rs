@@ -1,10 +1,11 @@
 use core::{future, ops::DerefMut, task::Poll};
 
+use embedded_io_async::{ErrorKind, ErrorType, Read, Write};
 use futures_lite::FutureExt;
 use smoltcp::{
     iface::{Config, Interface, PollResult, SocketHandle, SocketSet},
     phy::{Loopback, Medium},
-    socket::tcp::{self, Socket},
+    socket::tcp::{self, RecvError, SendError, Socket},
     storage::RingBuffer,
     wire::{EthernetAddress, IpAddress, IpCidr, Ipv4Address},
 };
@@ -142,6 +143,22 @@ impl TcpSocket {
     }
 
     pub async fn read(&self) -> Vec<u8> {
+        self.read_wait().await;
+
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        socket.recv(|b| (b.len(), b.to_vec())).unwrap()
+    }
+
+    pub async fn send(&self, data: &[u8]) {
+        self.write_wait().await;
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        socket.send_slice(&data).unwrap();
+        network.should_poll.signal(());
+    }
+
+    fn read_wait(&self) -> impl Future {
         future::poll_fn(|cx| {
             let mut network = match self.network.lock().poll(cx) {
                 Poll::Ready(network) => network,
@@ -156,14 +173,9 @@ impl TcpSocket {
                 Poll::Pending
             }
         })
-        .await;
-
-        let mut network = self.network.lock().await;
-        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
-        socket.recv(|b| (b.len(), b.to_vec())).unwrap()
     }
 
-    pub async fn send(&self, data: &[u8]) {
+    fn write_wait(&self) -> impl Future {
         future::poll_fn(|cx| {
             let mut network = match self.network.lock().poll(cx) {
                 Poll::Ready(network) => network,
@@ -178,12 +190,43 @@ impl TcpSocket {
                 Poll::Pending
             }
         })
-        .await;
-        let mut network = self.network.lock().await;
-        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
-        socket.send_slice(&data).unwrap();
-        network.should_poll.signal(());
     }
 }
 
-// TODO implement traits
+impl ErrorType for TcpSocket {
+    type Error = ErrorKind;
+}
+
+impl Read for TcpSocket {
+    async fn read(&mut self, buf: &mut [u8]) -> Result<usize, Self::Error> {
+        self.read_wait().await;
+
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        socket.recv_slice(buf).map_err(|err| match err {
+            RecvError::InvalidState => ErrorKind::Other,
+            RecvError::Finished => ErrorKind::BrokenPipe,
+        })
+    }
+}
+
+impl Write for TcpSocket {
+    async fn write(&mut self, buf: &[u8]) -> Result<usize, Self::Error> {
+        self.write_wait().await;
+
+        let mut network = self.network.lock().await;
+        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
+        let result = socket.send_slice(&buf);
+        network.should_poll.signal(());
+        result.map_err(|err| match err {
+            SendError::InvalidState => ErrorKind::Other,
+        })
+    }
+
+    async fn flush(&mut self) -> Result<(), Self::Error> {
+        // I think flush is a no-op. As the data is already sent.
+        Ok(())
+    }
+}
+
+// TODO impl close and drop.

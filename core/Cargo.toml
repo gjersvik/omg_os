@@ -17,3 +17,4 @@ smoltcp = { version = "0.14.0", default-features = false, features = [
     "medium-ethernet",
     "socket-tcp",
 ] }
+embedded-io-async = { version = "0.7.0", features = ["alloc"] }
