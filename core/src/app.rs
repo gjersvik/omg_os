@@ -19,7 +19,7 @@ pub async fn echo() {
     let server = task::spawn(echo_server(TcpSocket::listen(&network, 1234).await));
 
     println!("Sending message");
-    let socket = TcpSocket::connect(&network, Ipv4Address::new(127, 0, 0, 1), 1234, 65000).await;
+    let socket = TcpSocket::connect(&network, Ipv4Address::new(127, 0, 0, 1), 1234).await;
     let client = task::spawn(echo_client(socket, "This is a test message"));
 
     let reply = client.await;

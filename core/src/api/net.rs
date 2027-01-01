@@ -19,19 +19,13 @@ use crate::{
         task::{self, Task},
         time,
     },
+    config::TCP_BUFFER,
     println,
 };
 
 pub struct Network {
     core: Arc<Mutex<Core>>,
     _poller: Task<()>,
-}
-
-struct Core {
-    loopback: Loopback,
-    interface: Interface,
-    sockets: SocketSet<'static>,
-    should_poll: Arc<Signal<()>>,
 }
 
 impl Network {
@@ -43,6 +37,29 @@ impl Network {
             return network.clone();
         }
 
+        let core = Arc::new(Mutex::new(Core::new()));
+
+        let _poller = task::spawn(poller(core.clone()));
+        let network = Arc::new(Network { core, _poller });
+        *maybe_network = Some(network.clone());
+        network
+    }
+}
+
+const EPHEMERAL_FIRST: u16 = 49152;
+const EPHEMERAL_LAST: u16 = 65535;
+
+struct Core {
+    loopback: Loopback,
+    interface: Interface,
+    sockets: SocketSet<'static>,
+    should_poll: Arc<Signal<()>>,
+    port_free: Vec<u16>,
+    port_last_top: u16,
+}
+
+impl Core {
+    fn new() -> Core {
         let mut loopback = Loopback::new(Medium::Ethernet);
 
         let config = Config::new(EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]).into());
@@ -56,17 +73,43 @@ impl Network {
         let sockets = SocketSet::new(Vec::new());
         let should_poll = Arc::new(Signal::new());
 
-        let core = Arc::new(Mutex::new(Core {
+        Core {
             loopback,
             interface,
             sockets,
             should_poll,
-        }));
+            port_free: Vec::new(),
+            port_last_top: EPHEMERAL_FIRST - 1, // Before the first port
+        }
+    }
 
-        let _poller = task::spawn(poller(core.clone()));
-        let network = Arc::new(Network { core, _poller });
-        *maybe_network = Some(network.clone());
-        network
+    fn get_port(&mut self) -> u16 {
+        // Add a new port to the free list if empty.
+        if self.port_free.is_empty() {
+            assert!(
+                self.port_last_top != EPHEMERAL_LAST,
+                "Tcp private port exhaustion"
+            );
+            self.port_last_top += 1;
+            self.port_free.push(self.port_last_top);
+        }
+
+        self.port_free
+            .pop()
+            .expect("We have made sure there is at lest one free port.")
+    }
+
+    fn new_socket(&mut self) -> SocketHandle {
+        let socket = Socket::new(
+            RingBuffer::new(vec![0u8; TCP_BUFFER]),
+            RingBuffer::new(vec![0u8; TCP_BUFFER]),
+        );
+
+        self.sockets.add(socket)
+    }
+
+    fn get_socket(&mut self, handle: SocketHandle) -> &mut Socket<'static> {
+        self.sockets.get_mut::<tcp::Socket>(handle)
     }
 }
 
@@ -99,14 +142,11 @@ pub struct TcpSocket {
 
 impl TcpSocket {
     pub async fn listen(network: &Network, port: u16) -> TcpSocket {
-        let mut socket = Socket::new(
-            RingBuffer::new(vec![0u8; 1500]),
-            RingBuffer::new(vec![0u8; 1500]),
-        );
-        socket.listen(port).unwrap();
-
         let mut core = network.core.lock().await;
-        let handle = core.sockets.add(socket);
+
+        let handle = core.new_socket();
+        core.get_socket(handle).listen(port).unwrap();
+
         core.should_poll.signal(());
 
         TcpSocket {
@@ -115,25 +155,18 @@ impl TcpSocket {
         }
     }
 
-    pub async fn connect(
-        network: &Network,
-        address: Ipv4Address,
-        port: u16,
-        local_port: u16,
-    ) -> TcpSocket {
-        // TODO have the local_port be assigned.
-
-        let mut socket = Socket::new(
-            RingBuffer::new(vec![0u8; 1500]),
-            RingBuffer::new(vec![0u8; 1500]),
-        );
-
+    pub async fn connect(network: &Network, address: Ipv4Address, port: u16) -> TcpSocket {
         let mut core = network.core.lock().await;
 
-        socket
-            .connect(core.interface.context(), (address, port), local_port)
+        let handle = core.new_socket();
+        let local_port = core.get_port();
+        let core_mut = core.deref_mut();
+        core_mut
+            .sockets
+            .get_mut::<tcp::Socket>(handle)
+            .connect(core_mut.interface.context(), (address, port), local_port)
             .unwrap();
-        let handle = core.sockets.add(socket);
+
         core.should_poll.signal(());
 
         TcpSocket {
@@ -153,8 +186,7 @@ impl TcpSocket {
     pub async fn send(&self, data: &[u8]) {
         self.write_wait().await;
         let mut network = self.network.lock().await;
-        let socket = network.sockets.get_mut::<tcp::Socket>(self.handle);
-        socket.send_slice(&data).unwrap();
+        network.get_socket(self.handle).send_slice(&data).unwrap();
         network.should_poll.signal(());
     }
 

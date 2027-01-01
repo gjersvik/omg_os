@@ -18,3 +18,6 @@ pub const STACK_SIZE: usize = 64 * 1024; // 32kb
 ///
 /// Can't me more than 1_000_000_000; Aka no better than ns precision is supported
 pub const TIMEBASE_HZ: u64 = 10_000_000;
+
+/// TcpBuffer size
+pub const TCP_BUFFER: usize = 16 * 1024;
